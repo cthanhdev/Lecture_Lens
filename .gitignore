@@ -157,9 +157,16 @@ Desktop.ini
 /BE/models/
 
 # ------------------------------------------------------------------------------
-# 10. AI Agent Skills, Cache & External Cloned Tools
+# 10. AI Agent Skills, Cache, Local Memory & External Cloned Tools
 # ------------------------------------------------------------------------------
 tools/
 .ua/
 .understand-anything/
 .scratch/
+/memory/
+/graphify-out/
+/refactor-tree/
+/docs/design/
+.agents/.source
+.agents/.sync-state.json
+.agents/vendor/

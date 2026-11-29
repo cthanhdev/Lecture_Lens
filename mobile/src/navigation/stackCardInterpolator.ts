@@ -11,7 +11,9 @@ import {
   STACK_EASING_BEZIER,
   STACK_TRANSITION_DURATION_MS,
   STACK_UNDERLAY_PARALLAX_FACTOR,
+  createBookPageTurnInterpolatorWithAnimated,
   resolveReplaceAnimationType,
+  type InterpolatorInputProps,
 } from './stackTransitionSpec'
 
 let cachedReduceMotion = false
@@ -75,10 +77,21 @@ export function forLeftExitHorizontalSlide({
   })
 
   return {
+    containerStyle: {
+      flex: 1,
+      width: '100%',
+      height: '100%',
+    },
     cardStyle: {
+      flex: 1,
+      width: '100%',
+      height: '100%',
       transform: [
-        { translateX: translateFocused },
-        { translateX: translateUnfocused },
+        {
+          translateX: next
+            ? Animated.add(translateFocused, translateUnfocused)
+            : translateFocused,
+        },
       ],
     },
     overlayStyle: {
@@ -90,98 +103,23 @@ export function forLeftExitHorizontalSlide({
 export function createBookPageTurnInterpolator(
   options: Pick<BookStackOptionsInput, 'actionDirection' | 'reducedMotion'> = {},
 ): StackCardStyleInterpolator {
-  const actionDirection = options.actionDirection ?? 'forward'
+  type RNAnimatedScalar = Parameters<typeof Animated.multiply>[0]
   const reducedMotion = options.reducedMotion ?? cachedReduceMotion
-  const book = KITSUNE_MOTION.bookPageTurn
+  const coreInterpolator = createBookPageTurnInterpolatorWithAnimated<RNAnimatedScalar>(
+    {
+      multiply: (a, b) => Animated.multiply(a, b),
+      add: (a, b) => Animated.add(a, b),
+    },
+    {
+      actionDirection: options.actionDirection ?? 'forward',
+      reducedMotion,
+    },
+  )
 
-  return function bookPageTurnInterpolator({
-    current,
-    next,
-    closing,
-    layouts: { screen },
-  }: StackCardInterpolationProps): StackCardInterpolatedStyle {
-    if (reducedMotion) {
-      return {
-        cardStyle: {
-          opacity: current.progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, 1],
-            extrapolate: 'clamp',
-          }),
-        },
-        overlayStyle: {
-          opacity: 0,
-        },
-      }
-    }
-
-    const openDelta = current.progress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [screen.width, 0],
-      extrapolate: 'clamp',
-    })
-
-    const directionBase = actionDirection === 'forward' ? 1 : -1
-    const directionMultiplier = closing.interpolate({
-      inputRange: [0, 1],
-      outputRange: [directionBase, 1],
-      extrapolate: 'clamp',
-    })
-
-    const translateFocused = Animated.multiply(openDelta, directionMultiplier)
-
-    const rotateYFocused = current.progress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [`${book.incomingRotateYDeg}deg`, '0deg'],
-      extrapolate: 'clamp',
-    })
-
-    const translateUnfocused = next
-      ? next.progress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, -screen.width * book.underlayParallaxFactor],
-          extrapolate: 'clamp',
-        })
-      : 0
-
-    const rotateYUnfocused = next
-      ? next.progress.interpolate({
-          inputRange: [0, 1],
-          outputRange: ['0deg', `${book.underlayRotateYDeg}deg`],
-          extrapolate: 'clamp',
-        })
-      : '0deg'
-
-    const scaleUnfocused = next
-      ? next.progress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [1, book.underlayMinScale],
-          extrapolate: 'clamp',
-        })
-      : 1
-
-    const overlayOpacity = current.progress.interpolate({
-      inputRange: [0, 0.5, 1],
-      outputRange: [0, book.spineShadowMaxOpacity, 0],
-      extrapolate: 'clamp',
-    })
-
-    return {
-      cardStyle: {
-        transform: [
-          { perspective: book.perspective },
-          { translateX: translateFocused },
-          { translateX: translateUnfocused },
-          { rotateY: rotateYFocused },
-          { rotateY: rotateYUnfocused },
-          { scale: scaleUnfocused },
-        ],
-      },
-      overlayStyle: {
-        opacity: overlayOpacity,
-      },
-    }
-  }
+  return (props: StackCardInterpolationProps): StackCardInterpolatedStyle =>
+    coreInterpolator(
+      props as unknown as InterpolatorInputProps<RNAnimatedScalar>,
+    ) as unknown as StackCardInterpolatedStyle
 }
 
 export const forBookPageTurnSlide: StackCardStyleInterpolator =
@@ -220,6 +158,9 @@ export function buildKitsuneStackScreenOptions(
     },
     cardStyleInterpolator: forLeftExitHorizontalSlide,
     cardStyle: {
+      flex: 1,
+      width: '100%',
+      height: '100%',
       backgroundColor: KITSUNE_COLORS.washiCream,
     },
   }
@@ -267,6 +208,9 @@ export function buildKitsuneBookStackOptions(
       reducedMotion,
     }),
     cardStyle: {
+      flex: 1,
+      width: '100%',
+      height: '100%',
       backgroundColor: KITSUNE_COLORS.washiCream,
     },
   }

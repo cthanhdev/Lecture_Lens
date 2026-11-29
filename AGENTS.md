@@ -4,6 +4,23 @@ Tài liệu này là **Hiến Chương Kỹ Thuật (Constitution)** bắt buộ
 
 ---
 
+## 0. 📌 Session Bootstrap & Global Agent Rules (`RULE&SKILL`)
+
+At the start of **every new chat session**, read and strictly enforce `.agents/rules/session-bootstrap.md` before exploring arbitrary files, planning, or editing code.
+
+- **Startup rule**: `.agents/rules/session-bootstrap.md` (Graphify primary -> Understand-Anything fallback; Matt Pocock primary workflow + targeted Superpowers/Ponytail/UI-UX/`refactor-tree` add-ons).
+- **Coding rule**: `.agents/rules/portable-code.md` (write portable cross-machine code by default; tune to user-provided machine specs only when explicitly requested for performance).
+- **Clarification rule**: `.agents/rules/clarify-before-implement.md` (ask clarifying questions whenever a prompt is shallow or ambiguous before planning details or implementing).
+- **Memory & Gitignore rule**: `.agents/rules/project-memory-and-gitignore.md` (create/maintain local `memory/` and ignore `memory/`, `docs/design/` on team repos, `graphify-out/`, `refactor-tree/`, and local-only Agent files in `.gitignore`).
+- **UX/UI Design Spec rule**: `.agents/rules/ux-ui-design-spec.md` (for UX/UI work, document agreed decisions in `docs/design/UX.md` and `docs/design/DESIGN.md` first, implement strictly to spec, keep synced, and stay local via `.gitignore`).
+- **Git safety rule**: `.agents/rules/git-safety.md` (strictly forbidden to `git commit`, `git push`, or mutate Git history/remotes without explicit user permission; overrides any skill).
+- **Change reporting rule**: `.agents/rules/change-reporting.md` (report every change concretely — exact files, before/after delta, reason, impact, verification — and keep memory/specs updated clearly without vagueness).
+- **Template sync rule**: `.agents/rules/template-sync.md` (at session start, check `RULE&SKILL` via `.agents/.source` or `RULE_SKILL_SOURCE` for updates, list deltas, and ask before syncing).
+- **Minimal-code rule**: `.agents/rules/ponytail.md` (Ponytail discipline: write the smallest complete change, reuse existing code, never cut validation/security/accessibility; clarify first on vague prompts).
+- **Registered skills**: `.agents/skills.json` (points to `understand-anything-plugin`, `mattpocock-skills`, `ponytail`, `ui-ux-pro-max`, `graphify-skills`, and `superpowers`, plus `.agents/skills/refactor-tree`).
+
+---
+
 ## 1. ⚡ Tech Stack Thực Tế Của Dự Án (Actual Tech Stack)
 
 > [!IMPORTANT]

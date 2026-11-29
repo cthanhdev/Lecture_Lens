@@ -1,8 +1,8 @@
 // Root Layout for LectureLens Native (Expo SDK 58)
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect } from 'react'
 import { StyleSheet } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
-import { Stack } from 'expo-router/js-stack'
+import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -18,7 +18,6 @@ import {
   NavigationProvider,
   useAppNavigation,
 } from '../navigation/NavigationContext'
-import { buildKitsuneBookStackOptions } from '../navigation/stackCardInterpolator'
 import { AudioProvider } from '../modules/audio/AudioContext'
 import { initAuthRuntime } from '../modules/auth/infrastructure/authRuntime'
 import { KITSUNE_COLORS } from '../theme/tokens'
@@ -30,20 +29,20 @@ function RootStackNavigator() {
   const nav = useAppNavigation()
   const reducedMotion = useReducedMotion()
 
-  const bookStackOptions = useMemo(
-    () =>
-      buildKitsuneBookStackOptions({
-        actionDirection: nav.transitionDirection,
-        reducedMotion,
-      }),
-    [nav.transitionDirection, reducedMotion],
-  )
+  const directionalSlideAnimation = reducedMotion
+    ? 'fade'
+    : nav.transitionDirection === 'back'
+      ? 'slide_from_left'
+      : 'slide_from_right'
 
   return (
     <Stack
       screenOptions={{
         headerShown: false,
-        cardStyle: { backgroundColor: KITSUNE_COLORS.washiCream },
+        contentStyle: {
+          flex: 1,
+          backgroundColor: KITSUNE_COLORS.washiCream,
+        },
         animation: 'fade',
       }}
     >
@@ -51,9 +50,27 @@ function RootStackNavigator() {
       <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
       <Stack.Screen name="(onboarding)" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
-      <Stack.Screen name="lectures/[id]" options={bookStackOptions} />
-      <Stack.Screen name="subjects/[courseId]" options={bookStackOptions} />
-      <Stack.Screen name="settings" options={bookStackOptions} />
+      <Stack.Screen
+        name="lectures/[id]"
+        options={{
+          animation: directionalSlideAnimation,
+          gestureEnabled: !reducedMotion,
+        }}
+      />
+      <Stack.Screen
+        name="subjects/[courseId]"
+        options={{
+          animation: directionalSlideAnimation,
+          gestureEnabled: !reducedMotion,
+        }}
+      />
+      <Stack.Screen
+        name="settings"
+        options={{
+          animation: directionalSlideAnimation,
+          gestureEnabled: !reducedMotion,
+        }}
+      />
       <Stack.Screen
         name="(guarded)"
         options={{ animation: 'slide_from_bottom', gestureEnabled: false }}

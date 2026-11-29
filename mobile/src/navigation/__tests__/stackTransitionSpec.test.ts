@@ -6,6 +6,8 @@ import {
   STACK_UNDERLAY_PARALLAX_FACTOR,
   computeBookPageTurnMetrics,
   computeDirectionalSlideMetrics,
+  createBookPageTurnInterpolatorWithAnimated,
+  isBookPageAtRest,
   resolveReplaceAnimationType,
 } from '../stackTransitionSpec.ts'
 
@@ -210,5 +212,69 @@ describe('Book Page-Turn Transition Spec (KITSUNE_MOTION.bookPageTurn)', () => {
     assert.equal(reduced.unfocusedScale, 1)
     assert.equal(reduced.spineShadowOpacity, 0)
     assert.equal(reduced.focusedOpacity, 0.5)
+  })
+
+  it('produces a single translateX key, single rotateY key, and translateX=0 at rest in the card interpolator', () => {
+    const makeScalar = (val: number) => ({
+      interpolate(config: {
+        inputRange: number[]
+        outputRange: number[] | string[]
+      }): number | string {
+        const [inMin, inMax] = config.inputRange
+        const t = (val - inMin) / (inMax - inMin || 1)
+        const outMin = config.outputRange[0]
+        const outMax = config.outputRange[1]
+        if (typeof outMin === 'number' && typeof outMax === 'number') {
+          return outMin + t * (outMax - outMin)
+        }
+        return val === inMin ? outMin : outMax
+      },
+    })
+
+    const interpolator = createBookPageTurnInterpolatorWithAnimated<number>(
+      {
+        multiply: (a, b) => a * b,
+        add: (a, b) => a + b,
+      },
+      { actionDirection: 'forward', reducedMotion: false },
+    )
+
+    const atRest = interpolator({
+      current: { progress: makeScalar(1) },
+      next: undefined,
+      closing: makeScalar(0),
+      layouts: { screen: { width: 390, height: 852 } },
+    })
+
+    const restTransform = (
+      atRest.cardStyle as { transform: Record<string, number | string>[] }
+    ).transform
+    const restTranslateEntries = restTransform.filter((t) => 'translateX' in t)
+    const restRotateEntries = restTransform.filter((t) => 'rotateY' in t)
+    assert.equal(restTranslateEntries.length, 1)
+    assert.equal(restRotateEntries.length, 1)
+    assert.equal(restTranslateEntries[0].translateX, 0)
+    assert.equal(restRotateEntries[0].rotateY, '0deg')
+
+    const withUnderlay = interpolator({
+      current: { progress: makeScalar(0.5) },
+      next: { progress: makeScalar(0.5) },
+      closing: makeScalar(0),
+      layouts: { screen: { width: 390, height: 852 } },
+    })
+
+    const activeTransform = (
+      withUnderlay.cardStyle as { transform: Record<string, number | string>[] }
+    ).transform
+    assert.equal(
+      activeTransform.filter((t) => 'translateX' in t).length,
+      1,
+    )
+    assert.equal(activeTransform.filter((t) => 'rotateY' in t).length, 1)
+
+    assert.equal(isBookPageAtRest(1, 0), true)
+    assert.equal(isBookPageAtRest(0.999, 0.2), true)
+    assert.equal(isBookPageAtRest(0.5, 0), false)
+    assert.equal(isBookPageAtRest(1, 12), false)
   })
 })

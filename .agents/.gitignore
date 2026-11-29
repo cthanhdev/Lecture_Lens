@@ -1,0 +1,4 @@
+.source
+.sync-state.json
+vendor/understand-anything-plugin/node_modules/
+vendor/understand-anything-plugin/packages/*/node_modules/

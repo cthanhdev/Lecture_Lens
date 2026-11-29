@@ -122,4 +122,31 @@ describe('NavigationHistoryTracker Deep Module', () => {
     assert.equal(secondPressInWindow.shouldExit, true)
     assert.equal(secondPressInWindow.nextLastPressAtMs, null)
   })
+
+  it('rolls back accurately from /lectures/lecture-7-macro/transcript to the exact originating tab (/home or /library)', () => {
+    const fromHomeTracker = new NavigationHistoryTracker('/(tabs)/home')
+    assert.equal(
+      fromHomeTracker.push('/lectures/lecture-7-macro/transcript'),
+      true,
+    )
+    assert.equal(fromHomeTracker.lastDirection, 'forward')
+    assert.equal(fromHomeTracker.pop(), '/home')
+    assert.equal(fromHomeTracker.lastDirection, 'back')
+
+    const fromLibraryTracker = new NavigationHistoryTracker('/(tabs)/home')
+    assert.equal(fromLibraryTracker.push('/(tabs)/library'), true)
+    assert.equal(
+      fromLibraryTracker.push('/lectures/lecture-7-macro/transcript'),
+      true,
+    )
+    assert.deepEqual(fromLibraryTracker.routeHistoryStack, [
+      '/home',
+      '/library',
+      '/lectures/lecture-7-macro/transcript',
+    ])
+    assert.equal(fromLibraryTracker.pop(), '/library')
+    assert.equal(fromLibraryTracker.lastDirection, 'back')
+    assert.equal(fromLibraryTracker.pop(), '/home')
+    assert.equal(fromLibraryTracker.lastDirection, 'back')
+  })
 })

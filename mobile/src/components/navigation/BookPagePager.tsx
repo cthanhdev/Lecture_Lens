@@ -1,8 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react'
-import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Platform,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   Easing,
+  cancelAnimation,
   clamp,
   useAnimatedStyle,
   useReducedMotion,
@@ -26,6 +33,12 @@ const ORDERED_TAB_ROUTES: readonly {
   normalized: normalizeNavigationRoute(tab.route),
 }))
 
+const TAB_ONLY_ROUTES = new Set<string>([
+  ...ORDERED_TAB_ROUTES.map((tab) => tab.normalized),
+  '/subjects',
+  '/profile',
+])
+
 const BOOK_MOTION = KITSUNE_MOTION.bookPageTurn
 const REDUCED_DURATION_MS = KITSUNE_MOTION.reducedMotion.durationMs
 const BOOK_EASING = Easing.bezier(
@@ -37,60 +50,110 @@ const BOOK_EASING = Easing.bezier(
 
 interface BookPagePagerProps {
   readonly children: React.ReactNode
+  readonly scope?: 'tabs' | 'all'
+  readonly animateOnMount?: boolean
 }
 
-export function BookPagePager({ children }: BookPagePagerProps) {
+export function BookPagePager({
+  children,
+  scope = 'all',
+  animateOnMount = false,
+}: BookPagePagerProps) {
   const nav = useAppNavigation()
   const reducedMotion = useReducedMotion()
   const { width: windowWidth } = useWindowDimensions()
+  const [containerWidth, setContainerWidth] = useState(0)
 
   const pageWidth =
-    windowWidth > 0 ? windowWidth : BOOK_MOTION.referenceViewportWidth
+    containerWidth > 0
+      ? containerWidth
+      : windowWidth > 0
+        ? windowWidth
+        : BOOK_MOTION.referenceViewportWidth
+
   const normalizedCurrent = normalizeNavigationRoute(nav.currentRoute || '/home')
   const previousNormalizedRef = useRef<string>(normalizedCurrent)
+  const hasMountedRef = useRef<boolean>(false)
 
   // Shared animation & edge-touch tracking values (via .get() / .set())
   const pageProgress = useSharedValue(1)
   const transitionSign = useSharedValue(1) // +1 forward, -1 back
   const dragX = useSharedValue(0)
-  const touchOriginX = useSharedValue(0)
-  const touchOriginY = useSharedValue(0)
-  const isEdgeTouch = useSharedValue(false)
+  const isEdgeSwipeActive = useSharedValue(false)
+  const endHandledSV = useSharedValue(false)
   const isReducedMotionSV = useSharedValue(Boolean(reducedMotion))
 
   useEffect(() => {
     isReducedMotionSV.set(Boolean(reducedMotion))
   }, [isReducedMotionSV, reducedMotion])
 
-  // Trigger page-turn animation on route changes using NavigationHistoryTracker direction
+  const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
+    const nextWidth = event.nativeEvent.layout.width
+    if (nextWidth > 0) {
+      setContainerWidth((prev) =>
+        Math.abs(prev - nextWidth) > 0.5 ? nextWidth : prev,
+      )
+    }
+  }, [])
+
+  // Trigger page-turn animation on route changes (or mount when entered via Stack)
   useEffect(() => {
-    if (normalizedCurrent === previousNormalizedRef.current) {
+    const isInitialMount = !hasMountedRef.current
+    hasMountedRef.current = true
+
+    const previousRoute = previousNormalizedRef.current
+    if (isInitialMount) {
+      if (!animateOnMount || nav.previousRoute === null) {
+        return
+      }
+    } else if (normalizedCurrent === previousRoute) {
       return
     }
-    previousNormalizedRef.current = normalizedCurrent
 
-    const dirSign = nav.transitionDirection === 'back' ? -1 : 1
-    transitionSign.set(dirSign)
+    previousNormalizedRef.current = normalizedCurrent
+    isEdgeSwipeActive.set(false)
     dragX.set(0)
 
-    if (reducedMotion) {
+    if (scope === 'tabs' && !TAB_ONLY_ROUTES.has(normalizedCurrent)) {
+      cancelAnimation(pageProgress)
       pageProgress.set(1)
       return
     }
 
+    const dirSign = nav.transitionDirection === 'back' ? -1 : 1
+    transitionSign.set(dirSign)
+
+    if (reducedMotion) {
+      cancelAnimation(pageProgress)
+      pageProgress.set(1)
+      return
+    }
+
+    cancelAnimation(pageProgress)
     pageProgress.set(0)
-    pageProgress.set(
-      withTiming(1, {
-        duration: BOOK_MOTION.durationMs,
-        easing: BOOK_EASING,
-      }),
-    )
+
+    const rafId = requestAnimationFrame(() => {
+      pageProgress.set(
+        withTiming(1, {
+          duration: BOOK_MOTION.durationMs,
+          easing: BOOK_EASING,
+        }),
+      )
+    })
+
+    return () => {
+      cancelAnimationFrame(rafId)
+    }
   }, [
+    animateOnMount,
     dragX,
+    isEdgeSwipeActive,
+    nav.previousRoute,
     nav.transitionDirection,
     normalizedCurrent,
     pageProgress,
     reducedMotion,
+    scope,
     transitionSign,
   ])
 
@@ -117,60 +180,33 @@ export function BookPagePager({ children }: BookPagePagerProps) {
     nav.goTo(nextTabRoute)
   }, [nav, nextTabRoute])
 
-  // Restrict horizontal swipe initiation to the 36px left/right edge zones so
-  // nested horizontal ScrollViews (RecentlyAddedRail, LibraryFilterBar) scroll freely.
+  // Web pointer clicks near screen edges must never latch a drag gesture.
+  // Enable edge swipe strictly on native touch platforms with activeOffsetX/failOffsetY.
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
-        .manualActivation(true)
-        .onTouchesDown((event, stateManager) => {
-          const touch = event.allTouches[0]
-          if (!touch) {
-            isEdgeTouch.set(false)
-            stateManager.fail()
-            return
-          }
-          const inLeftEdge = touch.x <= BOOK_MOTION.edgeSwipeZonePx
+        .enabled(Platform.OS !== 'web' && !reducedMotion)
+        .activeOffsetX([
+          -BOOK_MOTION.swipeActivateOffsetPx,
+          BOOK_MOTION.swipeActivateOffsetPx,
+        ])
+        .failOffsetY([
+          -BOOK_MOTION.verticalScrollFailOffsetPx,
+          BOOK_MOTION.verticalScrollFailOffsetPx,
+        ])
+        .onStart((event) => {
+          endHandledSV.set(false)
+          const originX = event.x - event.translationX
+          const inLeftEdge = originX <= BOOK_MOTION.edgeSwipeZonePx
           const inRightEdge =
-            touch.x >= pageWidth - BOOK_MOTION.edgeSwipeZonePx
+            originX >= pageWidth - BOOK_MOTION.edgeSwipeZonePx
+          isEdgeSwipeActive.set(inLeftEdge || inRightEdge)
           if (!inLeftEdge && !inRightEdge) {
-            isEdgeTouch.set(false)
-            stateManager.fail()
-            return
+            dragX.set(0)
           }
-          touchOriginX.set(touch.x)
-          touchOriginY.set(touch.y)
-          isEdgeTouch.set(true)
-        })
-        .onTouchesMove((event, stateManager) => {
-          if (!isEdgeTouch.get()) {
-            stateManager.fail()
-            return
-          }
-          const touch = event.allTouches[0]
-          if (!touch) {
-            stateManager.fail()
-            return
-          }
-          const dx = touch.x - touchOriginX.get()
-          const dy = touch.y - touchOriginY.get()
-          if (Math.abs(dy) >= BOOK_MOTION.verticalScrollFailOffsetPx) {
-            isEdgeTouch.set(false)
-            stateManager.fail()
-            return
-          }
-          if (
-            Math.abs(dx) >= BOOK_MOTION.swipeActivateOffsetPx &&
-            Math.abs(dx) > Math.abs(dy)
-          ) {
-            stateManager.activate()
-          }
-        })
-        .onTouchesCancelled(() => {
-          isEdgeTouch.set(false)
         })
         .onUpdate((event) => {
-          if (isReducedMotionSV.get()) {
+          if (isReducedMotionSV.get() || !isEdgeSwipeActive.get()) {
             return
           }
           const rawDx = event.translationX
@@ -182,7 +218,15 @@ export function BookPagePager({ children }: BookPagePagerProps) {
           dragX.set(clamp(resistedDx, -maxDrag, maxDrag))
         })
         .onEnd((event) => {
-          isEdgeTouch.set(false)
+          endHandledSV.set(true)
+          const wasEdgeSwipe = isEdgeSwipeActive.get()
+          isEdgeSwipeActive.set(false)
+
+          if (!wasEdgeSwipe) {
+            dragX.set(0)
+            return
+          }
+
           const threshold = pageWidth * BOOK_MOTION.swipeCommitWidthRatio
           const swipedRight =
             event.translationX > threshold ||
@@ -212,18 +256,24 @@ export function BookPagePager({ children }: BookPagePagerProps) {
               easing: BOOK_EASING,
             }),
           )
+        })
+        .onFinalize((_event, success) => {
+          isEdgeSwipeActive.set(false)
+          if (!endHandledSV.get() || !success) {
+            dragX.set(0)
+          }
         }),
     [
       canSwipeBack,
       canSwipeForward,
       dragX,
+      endHandledSV,
       handleSwipeBack,
       handleSwipeForward,
-      isEdgeTouch,
+      isEdgeSwipeActive,
       isReducedMotionSV,
       pageWidth,
-      touchOriginX,
-      touchOriginY,
+      reducedMotion,
     ],
   )
 
@@ -231,12 +281,21 @@ export function BookPagePager({ children }: BookPagePagerProps) {
     if (isReducedMotionSV.get()) {
       return {
         opacity: pageProgress.value,
+        transform: [{ translateX: 0 }, { scale: 1 }],
       }
     }
 
     const progress = pageProgress.value
-    const remaining = 1 - progress
     const dragOffset = dragX.value
+
+    if (progress >= 0.999 && Math.abs(dragOffset) < 0.5) {
+      return {
+        opacity: 1,
+        transform: [{ translateX: 0 }, { scale: 1 }],
+      }
+    }
+
+    const remaining = 1 - progress
     const dragRatio = pageWidth > 0 ? clamp(dragOffset / pageWidth, -1, 1) : 0
 
     const routeTranslateX = transitionSign.value * remaining * pageWidth
@@ -266,6 +325,10 @@ export function BookPagePager({ children }: BookPagePagerProps) {
 
     const progress = pageProgress.value
     const dragRatio = pageWidth > 0 ? Math.abs(dragX.value / pageWidth) : 0
+    if (progress >= 0.999 && dragRatio < 0.001) {
+      return { opacity: 0 }
+    }
+
     const turnShadow =
       Math.sin(Math.PI * progress) * BOOK_MOTION.spineShadowMaxOpacity
     const dragShadow = dragRatio * BOOK_MOTION.spineShadowMaxOpacity
@@ -277,7 +340,7 @@ export function BookPagePager({ children }: BookPagePagerProps) {
 
   return (
     <GestureDetector gesture={panGesture}>
-      <View style={styles.stage}>
+      <View style={styles.stage} onLayout={handleStageLayout}>
         <Animated.View style={[styles.pageSurface, pageAnimatedStyle]}>
           {children}
           <Animated.View
@@ -293,11 +356,13 @@ export function BookPagePager({ children }: BookPagePagerProps) {
 const styles = StyleSheet.create({
   stage: {
     flex: 1,
+    width: '100%',
     backgroundColor: KITSUNE_COLORS.washiCream,
     overflow: 'hidden',
   },
   pageSurface: {
     flex: 1,
+    width: '100%',
     backgroundColor: KITSUNE_COLORS.washiCream,
   },
   spineShadow: {

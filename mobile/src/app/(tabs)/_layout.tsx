@@ -10,7 +10,7 @@ import { KITSUNE_COLORS } from '../../theme/tokens'
 export default function TabsLayout() {
   return (
     <View style={styles.container}>
-      <BookPagePager>
+      <BookPagePager scope="tabs">
         <Tabs
           screenOptions={{
             headerShown: false,

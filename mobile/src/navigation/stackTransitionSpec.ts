@@ -4,6 +4,18 @@ import type { NavigationDirection } from './navigationHistory.ts'
 export const STACK_TRANSITION_DURATION_MS = KITSUNE_MOTION.stackSlide.durationMs
 export const STACK_UNDERLAY_PARALLAX_FACTOR = KITSUNE_MOTION.stackSlide.underlayParallaxFactor
 export const STACK_EASING_BEZIER = KITSUNE_MOTION.stackSlide.easingBezier
+export const BOOK_PAGE_REST_PROGRESS_THRESHOLD = 0.999
+export const BOOK_PAGE_REST_DRAG_EPSILON_PX = 0.5
+
+export function isBookPageAtRest(
+  progress: number,
+  dragOffsetPx = 0,
+): boolean {
+  return (
+    progress >= BOOK_PAGE_REST_PROGRESS_THRESHOLD &&
+    Math.abs(dragOffsetPx) < BOOK_PAGE_REST_DRAG_EPSILON_PX
+  )
+}
 
 export interface DirectionalSlideInput {
   readonly screenWidth: number
@@ -171,5 +183,149 @@ export function computeBookPageTurnMetrics(
     spineShadowOpacity,
     focusedOpacity: 1,
     unfocusedOpacity: 1,
+  }
+}
+
+export interface AnimatedScalar<TOut = unknown> {
+  interpolate(config: {
+    inputRange: number[]
+    outputRange: number[]
+    extrapolate?: 'clamp' | 'extend' | 'identity'
+  }): TOut
+  interpolate(config: {
+    inputRange: number[]
+    outputRange: string[]
+    extrapolate?: 'clamp' | 'extend' | 'identity'
+  }): TOut
+}
+
+export interface StackAnimatedOps<TNode = unknown> {
+  readonly multiply: (a: TNode, b: TNode) => TNode
+  readonly add: (a: TNode, b: TNode) => TNode
+}
+
+export interface InterpolatorInputProps<TNode = unknown> {
+  readonly current: { readonly progress: AnimatedScalar<TNode> }
+  readonly next?: { readonly progress: AnimatedScalar<TNode> } | undefined
+  readonly closing: AnimatedScalar<TNode>
+  readonly layouts: { readonly screen: { readonly width: number; readonly height: number } }
+}
+
+export function createBookPageTurnInterpolatorWithAnimated<TNode>(
+  animatedOps: StackAnimatedOps<TNode>,
+  options: {
+    readonly actionDirection?: NavigationDirection
+    readonly reducedMotion?: boolean
+  } = {},
+) {
+  const actionDirection = options.actionDirection ?? 'forward'
+  const reducedMotion = Boolean(options.reducedMotion)
+  const book = KITSUNE_MOTION.bookPageTurn
+
+  return function bookPageTurnInterpolator({
+    current,
+    next,
+    closing,
+    layouts: { screen },
+  }: InterpolatorInputProps<TNode>) {
+    if (reducedMotion) {
+      return {
+        containerStyle: {
+          flex: 1,
+          width: '100%' as const,
+          height: '100%' as const,
+        },
+        cardStyle: {
+          flex: 1,
+          width: '100%' as const,
+          height: '100%' as const,
+          opacity: current.progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 1],
+            extrapolate: 'clamp',
+          }),
+        },
+        overlayStyle: {
+          opacity: 0,
+        },
+      }
+    }
+
+    const openDelta = current.progress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [screen.width, 0],
+      extrapolate: 'clamp',
+    })
+
+    const directionBase = actionDirection === 'forward' ? 1 : -1
+    const directionMultiplier = closing.interpolate({
+      inputRange: [0, 1],
+      outputRange: [directionBase, 1],
+      extrapolate: 'clamp',
+    })
+
+    const translateFocused = animatedOps.multiply(openDelta, directionMultiplier)
+
+    const rotateYFocused = current.progress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [`${book.incomingRotateYDeg}deg`, '0deg'],
+      extrapolate: 'clamp',
+    })
+
+    const translateUnfocused = next
+      ? next.progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, -screen.width * book.underlayParallaxFactor],
+          extrapolate: 'clamp',
+        })
+      : undefined
+
+    const rotateYUnfocused = next
+      ? next.progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: ['0deg', `${book.underlayRotateYDeg}deg`],
+          extrapolate: 'clamp',
+        })
+      : '0deg'
+
+    const scaleUnfocused = next
+      ? next.progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, book.underlayMinScale],
+          extrapolate: 'clamp',
+        })
+      : 1
+
+    const overlayOpacity = current.progress.interpolate({
+      inputRange: [0, 0.5, 1],
+      outputRange: [0, book.spineShadowMaxOpacity, 0],
+      extrapolate: 'clamp',
+    })
+
+    const combinedTranslateX = translateUnfocused
+      ? animatedOps.add(translateFocused, translateUnfocused)
+      : translateFocused
+
+    return {
+      containerStyle: {
+        flex: 1,
+        width: '100%' as const,
+        height: '100%' as const,
+      },
+      cardStyle: {
+        flex: 1,
+        width: '100%' as const,
+        height: '100%' as const,
+        transform: [
+          { perspective: book.perspective },
+          { translateX: combinedTranslateX },
+          { rotateY: next ? rotateYUnfocused : rotateYFocused },
+          { scale: scaleUnfocused },
+        ],
+      },
+      overlayStyle: {
+        opacity: overlayOpacity,
+      },
+    }
   }
 }

@@ -336,7 +336,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         if (targetRoute) {
           pendingNavActionRef.current = { kind: 'back', target: targetRoute }
           const canNativePopStack =
-            !isTabNormalizedRoute(normalizedCurrent) && router.canGoBack()
+            !isTabNormalizedRoute(normalizedCurrent) &&
+            !isTabNormalizedRoute(targetRoute) &&
+            router.canGoBack()
 
           if (canNativePopStack) {
             router.back()

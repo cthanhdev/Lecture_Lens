@@ -261,6 +261,7 @@ export default function HomeScreen() {
       }}
     >
       <ScrollView
+        style={styles.scrollView}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
@@ -434,6 +435,9 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flex: 1,
+  },
   chromeFrame: {
     maxWidth: 390,
     width: '100%',
