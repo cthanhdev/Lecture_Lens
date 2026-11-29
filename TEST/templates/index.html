@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LectureLens - Stage 1 ASR & Stage 2 RAG Verification Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            'washi-cream': '#FFF7FD',
+            'kitsune-coral': '#F47F72',
+            'kitsune-hover': '#E26D60',
+            'plum-ink': '#261333',
+            'plum-muted': '#5C4A6B',
+            'sakura-pink': '#F5C3C9',
+            'mist-sky': '#A9D4E8',
+            'mochi-yellow': '#FFE27A',
+            'matcha-mint': '#BEE1D0',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FFF7FD;
+      color: #261333;
+      background-image:
+        radial-gradient(circle at 10% 10%, rgba(245, 195, 201, 0.25), transparent 42%),
+        radial-gradient(circle at 90% 15%, rgba(169, 212, 232, 0.25), transparent 40%),
+        radial-gradient(circle at 80% 85%, rgba(190, 225, 208, 0.22), transparent 45%);
+    }
+    .miruku-glass {
+      background: rgba(255, 255, 255, 0.80);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 10px 34px rgba(38, 19, 51, 0.06);
+    }
+    .mochi-press {
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .mochi-press:active {
+      transform: scale(0.97);
+    }
+    .chunk-highlight {
+      outline: 2px solid #F47F72;
+      box-shadow: 0 0 0 6px rgba(244, 127, 114, 0.15);
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans p-4 md:p-8 text-plum-ink">
+
+  <!-- Header & System Diagnostics -->
+  <header class="max-w-6xl mx-auto mb-8 flex flex-col gap-4 pb-6 border-b border-sakura-pink/50">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-kitsune-coral/15 flex items-center justify-center text-2xl shadow-sm border border-kitsune-coral/30">
+          🦊
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-2xl font-extrabold text-plum-ink tracking-tight">LectureLens</h1>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-kitsune-coral text-white shadow-xs">TEST STUDIO</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-matcha-mint/70 text-plum-ink border border-matcha-mint">Stage 1 + Stage 2 + 2-Pass Pre-RAG [Q1]–[Q6+]</span>
+          </div>
+          <p class="text-xs text-plum-muted font-medium mt-0.5">PhoWhisper ASR ➔ [I5] Chunking ➔ [I6] BGE-M3 ➔ [Q1] Gemma 4 E2B Prep ➔ [Q2–Q4] RRF + Reranker ➔ [Q5–Q6+] Gemma 4 + RAG</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+        <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-sakura-pink/60 text-xs">
+          <span class="font-semibold text-plum-muted">API:</span>
+          <input id="apiBaseInput" type="text" value="http://127.0.0.1:8000" class="w-40 bg-transparent font-mono text-xs text-plum-ink focus:outline-none" onchange="saveApiConfig()">
+        </label>
+        <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-sakura-pink/60 text-xs">
+          <span class="font-semibold text-plum-muted">Key:</span>
+          <input id="apiKeyInput" type="password" placeholder="Optional X-API-Key" class="w-32 bg-transparent font-mono text-xs text-plum-ink focus:outline-none" onchange="saveApiConfig()">
+        </label>
+        <button onclick="loadDiagnostics()" class="px-3.5 py-1.5 rounded-full bg-white/85 hover:bg-white border border-sakura-pink/60 text-xs font-semibold text-plum-ink mochi-press shadow-xs">
+          🔄 Quét lại hệ thống
+        </button>
+      </div>
+    </div>
+
+    <!-- 7 Diagnostics Pills -->
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>🎬 FFmpeg:</span> <span id="ffmpegStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>⚡ Thiết Bị:</span> <span id="aiDeviceStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>🎙️ PhoWhisper:</span> <span id="aiModelStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>🧠 BGE-M3:</span> <span id="bgeM3Status" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>⚖️ Reranker:</span> <span id="rerankerStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>🦙 Gemma 4 E2B:</span> <span id="gemmaStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 border border-sakura-pink/50 text-xs font-medium text-plum-ink shadow-xs">
+        <span>🐘 PgVector DB:</span> <span id="dbStatus" class="font-bold text-plum-muted">Đang quét...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto space-y-8">
+
+    <!-- Step 1: Audio Upload & Quick Stage 2 Controls -->
+    <section class="miruku-glass rounded-3xl p-6 md:p-8">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h2 class="text-lg font-bold text-plum-ink flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-kitsune-coral text-white text-xs font-bold flex items-center justify-center">1</span>
+            Khởi Chạy Pipeline (Stage 1 ASR + Stage 2 BGE-M3)
+          </h2>
+          <p class="text-xs text-plum-muted mt-0.5">Tải audio bài giảng để chạy full pipeline hoặc bấm Test Nhanh Stage 2 để kiểm tra Chunking [I5] + BGE-M3 [I6] ngay lập tức</p>
+        </div>
+
+        <!-- Mode Toggle -->
+        <div class="flex items-center p-1 bg-white/70 rounded-full border border-sakura-pink/60 text-xs font-medium self-start md:self-auto">
+          <button id="modeRealBtn" class="px-3.5 py-1.5 rounded-full bg-kitsune-coral text-white font-semibold shadow-xs mochi-press" onclick="setMode('real')">
+            🎙️ Real Models (PhoWhisper + BGE-M3)
+          </button>
+          <button id="modeMockBtn" class="px-3.5 py-1.5 rounded-full text-plum-muted hover:text-plum-ink mochi-press" onclick="setMode('mock')">
+            ⚡ Fast Mock (&lt;1s)
+          </button>
+        </div>
+      </div>
+
+      <!-- Fast Stage 2 Banner -->
+      <div class="p-4 rounded-2xl bg-gradient-to-r from-mochi-yellow/35 via-sakura-pink/25 to-mist-sky/30 border border-kitsune-coral/35 mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-plum-ink flex items-center gap-1.5">
+            <span>⚡</span> Kiểm Thử Nhanh Stage 2 Không Cần Chờ ASR Audio
+          </div>
+          <p class="text-xs text-plum-muted mt-1">
+            Sinh sẵn <code>transcript.json</code> bài giảng Đại học Tiếng Việt đa chủ đề (Mạng Máy Tính, Active Directory, Đại Số Tuyến Tính, Gradient Descent) và chạy <strong>RecursiveTokenChunker [I5]</strong> + <strong>BgeM3Embedder [I6]</strong> + <strong>ChunkStore</strong>.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+          <button id="fastStage2RealBtn" onclick="runFastStage2('real')" class="px-5 py-2.5 rounded-full bg-plum-ink hover:bg-plum-muted text-white text-xs font-bold mochi-press shadow-md flex items-center gap-2">
+            <span>⚡ Test Nhanh Stage 2 (Chunking [I5] + BGE-M3 [I6] Thật)</span>
+          </button>
+          <button id="fastStage2MockBtn" onclick="runFastStage2('mock')" class="px-3.5 py-2.5 rounded-full bg-white/90 hover:bg-white border border-sakura-pink text-plum-ink text-xs font-semibold mochi-press shadow-xs">
+            🧪 Mock (&lt;50ms)
+          </button>
+        </div>
+      </div>
+
+      <!-- Advanced Pipeline Settings Card -->
+      <div class="p-4 rounded-2xl bg-white/60 border border-sakura-pink/40 mb-6 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-plum-ink flex items-center gap-1.5">
+            <span>⚙️</span> Cấu Hình Bộ Lọc & Model ASR (Stage 1)
+          </span>
+          <span class="text-[11px] text-plum-muted">LOW_VRAM_MODE tự động unload PhoWhisper trước khi nạp BGE-M3</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+          <div class="p-3 rounded-xl bg-white/85 border border-sakura-pink/40">
+            <label class="block text-xs font-bold text-plum-ink mb-1">Mô Hình ASR</label>
+            <select id="modelSelect" class="w-full text-xs font-semibold p-2 rounded-lg border border-sakura-pink/60 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral">
+              <option value="medium" selected>PhoWhisper-Medium (769M - Độ chuẩn cao)</option>
+              <option value="base">PhoWhisper-Base (74M - Bản nhẹ)</option>
+            </select>
+          </div>
+
+          <div class="p-3 rounded-xl bg-white/85 border border-sakura-pink/40 flex items-center gap-2">
+            <input type="checkbox" id="dspToggle" checked class="w-4 h-4 accent-kitsune-coral cursor-pointer">
+            <div>
+              <label for="dspToggle" class="text-xs font-bold text-plum-ink cursor-pointer block">Khử Nhiễu DSP (afftdn + loudnorm)</label>
+              <span class="text-[10px] text-plum-muted">Cắt ù quạt 80Hz, rít 7.5kHz & khử ồn phòng</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-white/85 border border-sakura-pink/40 flex items-center gap-2">
+            <input type="checkbox" id="vadToggle" checked class="w-4 h-4 accent-kitsune-coral cursor-pointer">
+            <div>
+              <label for="vadToggle" class="text-xs font-bold text-plum-ink cursor-pointer block">Cắt Khoảng Nghỉ Tự Nhiên (VAD)</label>
+              <span class="text-[10px] text-plum-muted">Dò khoảng lặng &gt;350ms, không cắt đôi câu</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2">
+          <label class="block text-xs font-bold text-plum-ink mb-1 flex items-center justify-between">
+            <span>📚 Gợi Ý Từ Điển Ngữ Cảnh (Vocabulary Prompting):</span>
+            <button onclick="resetPrompt()" class="text-[10px] text-kitsune-coral hover:underline font-semibold">Khôi phục mặc định CNTT</button>
+          </label>
+          <input type="text" id="promptInput" class="w-full text-xs font-mono p-2.5 rounded-xl border border-sakura-pink/60 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral" value="Bài giảng Đại học, Công nghệ thông tin, Quản trị mạng, Windows Server 2016, Active Directory, Users, Groups, Domain Controller, Password, OU, Member Of, Properties, Administrator, Log on, DNS, DHCP, Permissions.">
+        </div>
+      </div>
+
+      <!-- Dropzone -->
+      <div id="dropzone" class="border-2 border-dashed border-sakura-pink hover:border-kitsune-coral transition-colors rounded-2xl p-8 text-center cursor-pointer bg-white/45 group">
+        <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac" class="hidden">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-sakura-pink/25 text-kitsune-coral flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">
+          🎵
+        </div>
+        <p class="text-sm font-semibold text-plum-ink" id="fileNameDisplay">Kéo thả tệp âm thanh vào đây hoặc <span class="text-kitsune-coral underline">chọn từ máy tính</span></p>
+        <p class="text-xs text-plum-muted mt-1" id="fileSizeDisplay">Hỗ trợ .mp3, .wav, .m4a, .aac, .flac — tối đa đề xuất 500MB</p>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4 border-t border-sakura-pink/30">
+        <button id="sampleAudioBtn" class="px-4 py-2 rounded-full bg-white hover:bg-sakura-pink/20 border border-sakura-pink/60 text-xs font-semibold text-plum-ink mochi-press flex items-center gap-1.5 shadow-xs">
+          <span>🎯</span> Dùng File Âm Thanh Mẫu (sample_lecture_vi.wav)
+        </button>
+
+        <button id="startProcessBtn" disabled class="px-6 py-2.5 rounded-full bg-kitsune-coral hover:bg-kitsune-hover text-white text-xs font-bold mochi-press shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+          <span>🚀</span> Chạy Full Pipeline (Stage 1 ASR + Stage 2 BGE-M3)
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 2: 6-Step Live Pipeline Tracker -->
+    <section id="trackerSection" class="miruku-glass rounded-3xl p-6 md:p-8 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-plum-ink flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-mist-sky text-plum-ink text-xs font-bold flex items-center justify-center">2</span>
+            Tiến Độ Pipeline 6 Bước Thời Gian Thực
+          </h2>
+          <p id="trackerMessage" class="text-xs text-plum-muted mt-0.5">Đang chờ khởi tạo...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="statusBadge" class="text-xs font-mono font-bold px-3 py-1 rounded-full bg-sakura-pink/40 text-plum-ink">QUEUED</span>
+          <span id="percentBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-mist-sky text-plum-ink">0%</span>
+        </div>
+      </div>
+
+      <!-- Error Card -->
+      <div id="errorCard" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs mb-4">
+        <div class="font-bold flex items-center gap-1.5 text-sm text-rose-700 mb-1">
+          <span>⚠️</span> Pipeline Gặp Sự Cố
+        </div>
+        <p id="errorMessageText" class="font-mono text-[11px] leading-relaxed break-words"></p>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="w-full bg-white/75 h-3.5 rounded-full overflow-hidden p-0.5 border border-sakura-pink/40 mb-6">
+        <div id="progressBar" class="bg-gradient-to-r from-kitsune-coral via-sakura-pink to-matcha-mint h-full rounded-full transition-all duration-300 w-0"></div>
+      </div>
+
+      <!-- 6 Step Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="stepList">
+        <div id="step-staged" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 1. Tiếp nhận
+          </div>
+          <span class="text-[11px]">Incoming + Manifest</span>
+        </div>
+        <div id="step-normalize" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 2. Khử Nhiễu DSP
+          </div>
+          <span class="text-[11px]">16kHz Mono WAV</span>
+        </div>
+        <div id="step-asr" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 3. PhoWhisper ASR
+          </div>
+          <span class="text-[11px]">transcript.json</span>
+        </div>
+        <div id="step-chunking" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 4. Chunking [I5]
+          </div>
+          <span class="text-[11px]">≤512 tok / 64 ovlp</span>
+        </div>
+        <div id="step-embedding" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 5. BGE-M3 [I6]
+          </div>
+          <span class="text-[11px]">halfvec + Lexical</span>
+        </div>
+        <div id="step-db" class="p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1">
+          <div class="font-bold flex items-center gap-1.5 text-plum-ink">
+            <span class="step-icon">⚪</span> 6. DB &amp; READY
+          </div>
+          <span class="text-[11px]">ChunkStore + Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: 6 Inspection Tabs -->
+    <section id="resultSection" class="miruku-glass rounded-3xl p-6 md:p-8 hidden">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h2 class="text-lg font-bold text-plum-ink flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-matcha-mint text-plum-ink text-xs font-bold flex items-center justify-center">3</span>
+            Kiểm Tra Artifacts Stage 1 &amp; Stage 2 + Hybrid Search RRF
+          </h2>
+          <p id="resultMetaSummary" class="text-xs text-plum-muted mt-0.5">Kiểm tra transcript, chunks [I5], embeddings [I6] và tìm kiếm 3 luồng</p>
+        </div>
+
+        <!-- Capsule Audio Player -->
+        <div id="audioPlayerContainer" class="flex items-center gap-2 bg-white/85 px-4 py-2 rounded-full border border-sakura-pink/60 shadow-xs">
+          <span id="audioPlayerNote" class="text-[11px] font-semibold text-plum-muted hidden">Sample Stage 2 (No Audio)</span>
+          <audio id="audioPlayer" controls class="h-8 max-w-[260px]"></audio>
+        </div>
+      </div>
+
+      <!-- 7 Navigation Tabs -->
+      <div class="flex items-center gap-2 border-b border-sakura-pink/40 pb-3 mb-6 overflow-x-auto text-xs font-semibold">
+        <button id="tabBtn-tab-transcript" class="tab-btn px-4 py-2 rounded-full bg-kitsune-coral text-white shadow-xs mochi-press whitespace-nowrap" onclick="switchTab('tab-transcript', this)">
+          📜 Lời Thoại ASR (Segments)
+        </button>
+        <button id="tabBtn-tab-chunks" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-chunks', this)">
+          🧩 Chunks [I5] &amp; BGE-M3 [I6]
+        </button>
+        <button id="tabBtn-tab-search" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-search', this)">
+          🔍 Tìm Kiếm 3-Stream Hybrid RRF
+        </button>
+        <button id="tabBtn-tab-gemma" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-gemma', this)">
+          🦙 2-Pass Pre-RAG &amp; Gemma 4 ([Q1]–[Q6+])
+        </button>
+        <button id="tabBtn-tab-json" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-json', this)">
+          📄 JSON Artifacts
+        </button>
+        <button id="tabBtn-tab-manifest" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-manifest', this)">
+          🏷️ File manifest.json
+        </button>
+        <button id="tabBtn-tab-db" class="tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap" onclick="switchTab('tab-db', this)">
+          🐘 Database (pgvector &amp; Audit)
+        </button>
+      </div>
+
+      <!-- Tab 1: Spoken Segments -->
+      <div id="tab-transcript" class="tab-pane space-y-3">
+        <div id="segmentsContainer" class="space-y-2.5 max-h-[460px] overflow-y-auto pr-2"></div>
+      </div>
+
+      <!-- Tab 2: Chunks [I5] & BGE-M3 [I6] -->
+      <div id="tab-chunks" class="tab-pane hidden space-y-4">
+        <div id="chunksSummaryBar" class="p-3.5 rounded-2xl bg-white/75 border border-sakura-pink/40 flex flex-wrap items-center gap-3 text-xs"></div>
+        <div id="chunksContainer" class="space-y-4 max-h-[560px] overflow-y-auto pr-2"></div>
+      </div>
+
+      <!-- Tab 3: 3-Stream Hybrid RRF Search -->
+      <div id="tab-search" class="tab-pane hidden space-y-4">
+        <div class="p-4 rounded-2xl bg-white/75 border border-sakura-pink/50 space-y-3">
+          <div class="flex flex-col md:flex-row gap-2">
+            <input id="searchQueryInput" type="text" placeholder="Nhập câu hỏi có dấu hoặc KHÔNG DẤU (vd: khong gian vector doc lap tuyen tinh)..."
+              class="flex-1 text-xs p-3 rounded-full border border-sakura-pink/70 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral"
+              onkeydown="if(event.key==='Enter') runHybridSearch()">
+            <select id="searchModeSelect" class="text-xs font-semibold px-3 py-2 rounded-full border border-sakura-pink/70 bg-white text-plum-ink focus:outline-none">
+              <option value="real" selected>🧠 Real BGE-M3</option>
+              <option value="mock">⚡ Mock Embedder</option>
+            </select>
+            <select id="searchTopKSelect" class="text-xs font-semibold px-3 py-2 rounded-full border border-sakura-pink/70 bg-white text-plum-ink focus:outline-none">
+              <option value="3">Top 3</option>
+              <option value="5" selected>Top 5</option>
+              <option value="10">Top 10</option>
+            </select>
+            <button id="runSearchBtn" onclick="runHybridSearch()" class="px-5 py-2.5 rounded-full bg-kitsune-coral hover:bg-kitsune-hover text-white text-xs font-bold mochi-press shadow-sm">
+              🔍 Tìm Kiếm RRF
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="font-bold text-plum-muted">Thử nhanh (không dấu / có dấu):</span>
+            <button onclick="setSearchQuery('khong gian vector doc lap tuyen tinh')" class="px-2.5 py-1 rounded-full bg-sakura-pink/25 hover:bg-sakura-pink/45 text-plum-ink font-medium mochi-press">khong gian vector doc lap tuyen tinh</button>
+            <button onclick="setSearchQuery('Active Directory Domain Controller')" class="px-2.5 py-1 rounded-full bg-mist-sky/35 hover:bg-mist-sky/60 text-plum-ink font-medium mochi-press">Active Directory Domain Controller</button>
+            <button onclick="setSearchQuery('thuat toan gradient descent va learning rate')" class="px-2.5 py-1 rounded-full bg-matcha-mint/45 hover:bg-matcha-mint/70 text-plum-ink font-medium mochi-press">thuat toan gradient descent va learning rate</button>
+            <button onclick="setSearchQuery('giao thuc TCP IP va chia mang con subnet')" class="px-2.5 py-1 rounded-full bg-mochi-yellow/45 hover:bg-mochi-yellow/75 text-plum-ink font-medium mochi-press">giao thuc TCP IP va chia mang con subnet</button>
+          </div>
+        </div>
+
+        <div id="searchStatusBanner" class="hidden text-xs font-semibold px-4 py-2 rounded-full bg-white/80 border border-sakura-pink/40 text-plum-ink"></div>
+        <div id="searchResultsContainer" class="space-y-4 max-h-[560px] overflow-y-auto pr-2">
+          <div class="p-6 rounded-2xl bg-white/60 border border-sakura-pink/30 text-center text-xs text-plum-muted">
+            Nhập truy vấn ở trên để thử nghiệm tìm kiếm lai 3 luồng (Dense Vector HNSW + Lexical TSVECTOR + Fuzzy Trigram RRF) và mở rộng ngữ cảnh 3 chiều (PREVIOUS / CURRENT / NEXT).
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3.5: 2-Pass Pre-RAG & Gemma 4 ([Q1]–[Q6+], No Cache) -->
+      <div id="tab-gemma" class="tab-pane hidden space-y-5">
+        <!-- Query + Engine Bar -->
+        <div class="p-4 rounded-2xl bg-white/80 border border-sakura-pink/55 space-y-3">
+          <div class="flex flex-col lg:flex-row gap-2">
+            <input id="ragQueryInput" type="text" placeholder="Nhập câu hỏi bài giảng để chạy 2-Pass Pre-RAG (vd: ad gpo agdlp dung lam gi?)..."
+              class="flex-1 text-xs p-3 rounded-full border border-sakura-pink/70 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral"
+              onkeydown="if(event.key==='Enter') runMultiPassRag()">
+            <button id="runRagBtn" onclick="runMultiPassRag()" class="px-5 py-2.5 rounded-full bg-kitsune-coral hover:bg-kitsune-hover text-white text-xs font-bold mochi-press shadow-md whitespace-nowrap">
+              🦙 Chạy 2-Pass Pre-RAG ([Q1]–[Q6+])
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="font-bold text-plum-muted">Câu hỏi mẫu:</span>
+            <button onclick="setRagQuery('thuat toan gradient descent va learning rate hoat dong nhu the nao?')" class="px-2.5 py-1 rounded-full bg-sakura-pink/25 hover:bg-sakura-pink/45 text-plum-ink font-medium mochi-press">Gradient Descent &amp; learning rate (không dấu)</button>
+            <button onclick="setRagQuery('ad gpo agdlp trong active directory dung lam gi?')" class="px-2.5 py-1 rounded-full bg-mist-sky/35 hover:bg-mist-sky/60 text-plum-ink font-medium mochi-press">AD, GPO &amp; AGDLP</button>
+            <button onclick="setRagQuery('Độc lập tuyến tính, cơ sở basis và phép đo Cosine Similarity với BGE-M3 là gì?')" class="px-2.5 py-1 rounded-full bg-matcha-mint/45 hover:bg-matcha-mint/70 text-plum-ink font-medium mochi-press">Không gian vector &amp; BGE-M3</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
+            <div class="p-2.5 rounded-xl bg-washi-cream border border-sakura-pink/40">
+              <label class="block text-[10px] font-bold uppercase text-plum-muted mb-1">[Q2] Embedder (BGE-M3)</label>
+              <select id="ragEmbedderMode" class="w-full text-xs font-semibold p-1.5 rounded-lg border border-sakura-pink/60 bg-white">
+                <option value="real" selected>🧠 Real BGE-M3</option>
+                <option value="mock">⚡ Mock Embedder</option>
+              </select>
+            </div>
+            <div class="p-2.5 rounded-xl bg-washi-cream border border-sakura-pink/40">
+              <label class="block text-[10px] font-bold uppercase text-plum-muted mb-1">[Q4] Reranker</label>
+              <select id="ragRerankerMode" class="w-full text-xs font-semibold p-1.5 rounded-lg border border-sakura-pink/60 bg-white">
+                <option value="real" selected>⚖️ Real bge-reranker-v2-m3</option>
+                <option value="mock">⚡ Mock Reranker</option>
+              </select>
+            </div>
+            <div class="p-2.5 rounded-xl bg-washi-cream border border-sakura-pink/40">
+              <label class="block text-[10px] font-bold uppercase text-plum-muted mb-1">[Q1 &amp; Q5+] Gemma 4 Engine</label>
+              <select id="ragLlmEngine" class="w-full text-xs font-semibold p-1.5 rounded-lg border border-sakura-pink/60 bg-white">
+                <option value="auto">🦙 Auto (Ollama → Transformers)</option>
+                <option value="ollama">🦙 Ollama (gemma4:e2b)</option>
+                <option value="transformers" selected>🤗 Transformers Local (gemma-4-e2b QAT)</option>
+                <option value="mock">🧪 Mock Gemma 4 (&lt;50ms)</option>
+              </select>
+            </div>
+            <div class="p-2.5 rounded-xl bg-washi-cream border border-sakura-pink/40 flex flex-col justify-between gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-[10px] font-bold uppercase text-plum-muted">Top K Rerank</label>
+                <select id="ragTopK" class="text-xs font-semibold px-2 py-0.5 rounded-lg border border-sakura-pink/60 bg-white">
+                  <option value="3">Top 3</option>
+                  <option value="5" selected>Top 5</option>
+                </select>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <label class="flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                  <input type="checkbox" id="ragUseExpanded" checked class="accent-kitsune-coral"> Expand [Q3]
+                </label>
+                <span class="text-[10px] font-bold text-emerald-700">No Cache • Live Audit</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- System Prompt Configuration ([Q1] Pass 1 Query Prep, [Q5] Pass 2 Gemma 4 + RAG, [Q6+]) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- [Q1] Pass 1 -->
+          <div class="p-4 rounded-2xl bg-white/75 border border-sakura-pink/50 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-plum-ink">📝 [Q1] Pass 1 — System Prompt Chuẩn hóa Câu hỏi (Gemma 4 E2B Pre-RAG)</span>
+              <button onclick="resetQueryPrepSystemPrompt()" class="text-[11px] font-semibold text-kitsune-coral hover:underline">Khôi phục mặc định</button>
+            </div>
+            <textarea id="ragQueryPrepPromptInput" rows="5" class="w-full text-[11px] font-mono p-3 rounded-xl border border-sakura-pink/60 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral"></textarea>
+          </div>
+
+          <!-- [Q5] Pass 2 -->
+          <div class="p-4 rounded-2xl bg-white/75 border border-kitsune-coral/50 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-plum-ink">✨ [Q5] Pass 2 — System Prompt Trả lời (Gemma 4 E2B + RAG ➔ Output chuẩn)</span>
+              <div class="flex items-center gap-1.5">
+                <select id="ragPresetSelect" onchange="applyRagPreset()" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-sakura-pink/70 bg-white"></select>
+                <select id="ragResponseFormat" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-sakura-pink/70 bg-white">
+                  <option value="text" selected>Text</option>
+                  <option value="json">JSON</option>
+                </select>
+              </div>
+            </div>
+            <textarea id="ragAnswerPromptInput" rows="5" class="w-full text-[11px] font-mono p-3 rounded-xl border border-kitsune-coral/60 bg-white text-plum-ink focus:outline-none focus:border-kitsune-coral"></textarea>
+          </div>
+        </div>
+
+        <!-- [Q6+] Extensible Stages -->
+        <div class="p-4 rounded-2xl bg-white/70 border border-sakura-pink/45 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-extrabold text-plum-ink">🧩 [Q6+] Chuỗi Bước Mở Rộng Gemma 4 (extraStages)</span>
+              <p class="text-[11px] text-plum-muted">Gắn thêm các pass Gemma 4 nối tiếp sau [Q5] (ví dụ: kiểm tra chính tả, dịch thuật, xuất JSON flashcard...)</p>
+            </div>
+            <button onclick="addExtraStageRow()" class="px-3.5 py-1.5 rounded-full bg-plum-ink hover:bg-plum-muted text-white text-xs font-bold mochi-press">
+              + Thêm Bước Gemma 4 ([Q6+])
+            </button>
+          </div>
+          <div id="extraStagesContainer" class="space-y-2"></div>
+        </div>
+
+        <!-- Telemetry & 6-Step Progress Strip -->
+        <div id="ragResultsWrapper" class="hidden space-y-4">
+          <div id="ragTelemetryStrip" class="p-3.5 rounded-2xl bg-white/85 border border-sakura-pink/50 space-y-2"></div>
+
+          <!-- Pass 1 vs Pass 2 Side-by-Side Comparison -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-white/85 border border-mist-sky/70 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-plum-ink">🧠 Output Pass 1 ([Q1] Câu hỏi đã chuẩn hóa bởi Gemma 4)</span>
+                <button onclick="copyContent('ragPreparedQueryOutput')" class="px-2.5 py-0.5 rounded-full bg-white border border-sakura-pink text-[10px] font-semibold mochi-press">📋 Copy</button>
+              </div>
+              <pre id="ragPreparedQueryOutput" class="whitespace-pre-wrap text-xs leading-relaxed text-plum-ink bg-washi-cream p-3.5 rounded-xl border border-sakura-pink/35 max-h-[340px] overflow-y-auto font-sans"></pre>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white/95 border-2 border-kitsune-coral/60 space-y-2 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-kitsune-hover">✨ Output Chuẩn ([Q5/Q6+] Gemma 4 + RAG)</span>
+                <button onclick="copyContent('ragFinalOutput')" class="px-2.5 py-0.5 rounded-full bg-kitsune-coral text-white text-[10px] font-semibold mochi-press">📋 Copy</button>
+              </div>
+              <pre id="ragFinalOutput" class="whitespace-pre-wrap text-xs leading-relaxed text-plum-ink bg-washi-cream p-3.5 rounded-xl border border-sakura-pink/35 max-h-[340px] overflow-y-auto font-sans"></pre>
+              <div id="ragCitationPills" class="flex flex-wrap gap-1.5 pt-1"></div>
+            </div>
+          </div>
+
+          <!-- Top Ranked Citations & Reranker Scores -->
+          <div class="p-4 rounded-2xl bg-white/80 border border-sakura-pink/50 space-y-3">
+            <h3 class="text-xs font-extrabold text-plum-ink uppercase tracking-wider">⚖️ Top Đoạn RAG &amp; Điểm Cross-Encoder Reranker ([Q2]–[Q4])</h3>
+            <div id="ragRerankedList" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Stage Trace Accordion -->
+          <div class="p-4 rounded-2xl bg-white/80 border border-sakura-pink/50 space-y-2">
+            <h3 class="text-xs font-extrabold text-plum-ink uppercase tracking-wider">🔍 Soi Prompt &amp; Output Từng Stage (stage_outputs)</h3>
+            <div id="ragStageOutputsList" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: JSON Artifacts (transcript.json + chunks.json) -->
+      <div id="tab-json" class="tab-pane hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-plum-ink">📜 transcript.json</span>
+              <div class="flex items-center gap-2">
+                <button onclick="copyContent('transcriptJsonCode')" class="px-3 py-1 rounded-full bg-white border border-sakura-pink text-xs font-medium text-plum-ink hover:bg-sakura-pink/20 mochi-press">
+                  📋 Copy
+                </button>
+                <a id="downloadTranscriptLink" download="transcript.json" class="px-3 py-1 rounded-full bg-kitsune-coral text-white text-xs font-medium hover:bg-kitsune-hover mochi-press">
+                  ⬇️ Tải về
+                </a>
+              </div>
+            </div>
+            <pre class="bg-plum-ink text-emerald-300 font-mono text-[11px] p-4 rounded-2xl overflow-auto max-h-[440px]"><code id="transcriptJsonCode"></code></pre>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-plum-ink">🧩 chunks.json (preview tối đa 16 dims/vector để giữ nhẹ UI, tải về file đầy đủ)</span>
+              <div class="flex items-center gap-2">
+                <button onclick="copyChunksJson()" class="px-3 py-1 rounded-full bg-white border border-sakura-pink text-xs font-medium text-plum-ink hover:bg-sakura-pink/20 mochi-press">
+                  📋 Copy Full
+                </button>
+                <a id="downloadChunksLink" download="chunks.json" class="px-3 py-1 rounded-full bg-kitsune-coral text-white text-xs font-medium hover:bg-kitsune-hover mochi-press">
+                  ⬇️ Tải về
+                </a>
+              </div>
+            </div>
+            <pre class="bg-plum-ink text-sky-200 font-mono text-[11px] p-4 rounded-2xl overflow-auto max-h-[440px]"><code id="chunksJsonCode"></code></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 5: Raw manifest.json -->
+      <div id="tab-manifest" class="tab-pane hidden">
+        <div class="flex items-center justify-end gap-2 mb-2">
+          <button onclick="copyContent('manifestJsonCode')" class="px-3 py-1 rounded-full bg-white border border-sakura-pink text-xs font-medium text-plum-ink hover:bg-sakura-pink/20 mochi-press">
+            📋 Sao chép JSON
+          </button>
+        </div>
+        <pre class="bg-plum-ink text-amber-200 font-mono text-xs p-4 rounded-2xl overflow-x-auto max-h-[460px]"><code id="manifestJsonCode"></code></pre>
+      </div>
+
+      <!-- Tab 6: Database (app.jobs & rag.lecture_chunks) -->
+      <div id="tab-db" class="tab-pane hidden space-y-4">
+        <div id="dbConnectionSummary" class="p-3.5 rounded-2xl bg-white/80 border border-sakura-pink/40 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+
+        <div class="p-4 rounded-2xl bg-white/75 border border-sakura-pink/40">
+          <h3 class="text-xs font-bold text-plum-ink uppercase tracking-wider mb-2">1. Trạng thái bản ghi tại bảng <code>app.jobs</code></h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="bg-sakura-pink/30 text-plum-ink">
+                <tr>
+                  <th class="p-2 rounded-l-lg">job_id</th>
+                  <th class="p-2">lecture_id</th>
+                  <th class="p-2">status</th>
+                  <th class="p-2">progress</th>
+                  <th class="p-2 rounded-r-lg">updated_at</th>
+                </tr>
+              </thead>
+              <tbody id="dbJobsTableBody" class="divide-y divide-sakura-pink/20"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white/75 border border-sakura-pink/40">
+          <h3 class="text-xs font-bold text-plum-ink uppercase tracking-wider mb-2">2. Bản ghi thực tế trong <code>rag.lecture_chunks</code> (Stage 2 [I5] + [I6])</h3>
+          <div class="overflow-x-auto max-h-[300px]">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="bg-mist-sky/35 text-plum-ink">
+                <tr>
+                  <th class="p-2 rounded-l-lg">idx</th>
+                  <th class="p-2">time [MM:SS]</th>
+                  <th class="p-2">tokens</th>
+                  <th class="p-2">halfvec</th>
+                  <th class="p-2">lexical_keys</th>
+                  <th class="p-2">prev / next</th>
+                  <th class="p-2 rounded-r-lg">content_preview</th>
+                </tr>
+              </thead>
+              <tbody id="dbChunksTableBody" class="divide-y divide-sakura-pink/20"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white/75 border border-sakura-pink/40 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-plum-ink uppercase tracking-wider">3. <code>rag.rag_audit_logs</code> (Latency &amp; Retrieval Audit — No Semantic Cache)</h3>
+            <button onclick="refreshRagTelemetry()" class="text-[11px] font-semibold text-kitsune-coral hover:underline">🔄 Làm mới</button>
+          </div>
+          <div class="overflow-x-auto max-h-[260px]">
+            <table class="w-full text-left text-[11px] font-mono">
+              <thead class="bg-mochi-yellow/45 text-plum-ink">
+                <tr>
+                  <th class="p-2 rounded-l-lg">query_text</th>
+                  <th class="p-2">ret_ms</th>
+                  <th class="p-2">rr_ms</th>
+                  <th class="p-2 rounded-r-lg">llm_ms</th>
+                </tr>
+              </thead>
+              <tbody id="dbAuditTableBody" class="divide-y divide-sakura-pink/20"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let currentMode = 'real';
+    let selectedFile = null;
+    let currentJobId = null;
+    let currentLectureId = null;
+    let pollInterval = null;
+    let fullChunksPayload = null;
+    let hasAudioSource = false;
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileNameDisplay = document.getElementById('fileNameDisplay');
+    const fileSizeDisplay = document.getElementById('fileSizeDisplay');
+    const startProcessBtn = document.getElementById('startProcessBtn');
+    const sampleAudioBtn = document.getElementById('sampleAudioBtn');
+    const trackerSection = document.getElementById('trackerSection');
+    const resultSection = document.getElementById('resultSection');
+    const progressBar = document.getElementById('progressBar');
+    const percentBadge = document.getElementById('percentBadge');
+    const statusBadge = document.getElementById('statusBadge');
+    const trackerMessage = document.getElementById('trackerMessage');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const audioPlayerNote = document.getElementById('audioPlayerNote');
+    const errorCard = document.getElementById('errorCard');
+    const errorMessageText = document.getElementById('errorMessageText');
+    const promptInput = document.getElementById('promptInput');
+    const modelSelect = document.getElementById('modelSelect');
+    const dspToggle = document.getElementById('dspToggle');
+    const vadToggle = document.getElementById('vadToggle');
+
+    let defaultPromptText = "Bài giảng Đại học, Công nghệ thông tin, Quản trị mạng, Windows Server 2016, Active Directory, Users, Groups, Domain Controller, Password, OU, Member Of, Properties, Administrator, Log on, DNS, DHCP, Permissions.";
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getApiBase() {
+      const el = document.getElementById('apiBaseInput');
+      return ((el ? el.value : '') || 'http://127.0.0.1:8000').trim().replace(/\/+$/, '');
+    }
+
+    function getApiKey() {
+      const el = document.getElementById('apiKeyInput');
+      return (el ? el.value : '').trim();
+    }
+
+    function saveApiConfig() {
+      try {
+        localStorage.setItem('lecturelens_api_base', getApiBase());
+        localStorage.setItem('lecturelens_api_key', getApiKey());
+      } catch (_) {}
+    }
+
+    function restoreApiConfig() {
+      try {
+        const savedBase = localStorage.getItem('lecturelens_api_base');
+        const savedKey = localStorage.getItem('lecturelens_api_key');
+        if (savedBase && document.getElementById('apiBaseInput')) {
+          document.getElementById('apiBaseInput').value = savedBase;
+        }
+        if (savedKey && document.getElementById('apiKeyInput')) {
+          document.getElementById('apiKeyInput').value = savedKey;
+        }
+      } catch (_) {}
+    }
+
+    function apiHeaders(extra = {}) {
+      const headers = { ...extra };
+      const key = getApiKey();
+      if (key) headers['X-API-Key'] = key;
+      return headers;
+    }
+
+    function apiFetch(path, options = {}) {
+      const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
+      const headers = apiHeaders(options.headers || {});
+      return fetch(url, { ...options, headers });
+    }
+
+    function resetPrompt() {
+      promptInput.value = defaultPromptText;
+    }
+
+    async function loadDiagnostics() {
+      try {
+        const res = await apiFetch('/api/v1/health');
+        if (!res.ok) return;
+        const diag = await res.json();
+
+        const ffmpegEl = document.getElementById('ffmpegStatus');
+        const deviceEl = document.getElementById('aiDeviceStatus');
+        const modelEl = document.getElementById('aiModelStatus');
+        const bgeEl = document.getElementById('bgeM3Status');
+        const rerankerEl = document.getElementById('rerankerStatus');
+        const gemmaEl = document.getElementById('gemmaStatus');
+        const dbEl = document.getElementById('dbStatus');
+
+        const ffmpegAvail = diag.ffmpeg ? diag.ffmpeg.available : Boolean(diag.ffmpeg_available);
+        if (ffmpegAvail) {
+          ffmpegEl.textContent = diag.ffmpeg?.is_bundled ? "✅ Tự Động (imageio)" : "✅ System PATH";
+          ffmpegEl.className = "font-bold text-emerald-600";
+        } else {
+          ffmpegEl.textContent = "❌ Thiếu Binary";
+          ffmpegEl.className = "font-bold text-rose-500";
+        }
+
+        const cudaAvail = diag.ai_runtime ? diag.ai_runtime.cuda_available : Boolean(diag.cuda_available);
+        const resolvedDev = diag.ai_runtime?.device || diag.resolved_device || (cudaAvail ? 'cuda' : 'cpu');
+        const vramMb = diag.ai_runtime?.vram_mb ?? diag.vram?.total_mb ?? 0;
+        if (cudaAvail) {
+          deviceEl.textContent = `✅ GPU (${diag.ai_runtime?.device_name || resolvedDev} - ${vramMb}MB)`;
+          deviceEl.className = "font-bold text-emerald-600";
+        } else {
+          deviceEl.textContent = `✅ CPU (${diag.ai_runtime?.device_name || resolvedDev})`;
+          deviceEl.className = "font-bold text-sky-700";
+        }
+
+        const models = diag.models || {};
+        if (models.medium_exists || models.phowhisper_medium) {
+          modelEl.textContent = "✅ Medium + Base";
+          modelEl.className = "font-bold text-emerald-600";
+          modelSelect.value = "medium";
+        } else if (models.base_exists || models.phowhisper_base) {
+          modelEl.textContent = "⚠️ PhoWhisper-Base";
+          modelEl.className = "font-bold text-amber-600";
+          modelSelect.value = "base";
+        } else {
+          modelEl.textContent = "❌ Chưa có weights";
+          modelEl.className = "font-bold text-rose-500";
+        }
+
+        if (models.bge_m3_exists || models.bge_m3) {
+          bgeEl.textContent = "✅ BGE-M3";
+          bgeEl.className = "font-bold text-emerald-600";
+        } else {
+          bgeEl.textContent = "❌ Thiếu bge-m3";
+          bgeEl.className = "font-bold text-rose-500";
+        }
+
+        if (models.reranker_exists || models.bge_reranker) {
+          rerankerEl.textContent = "✅ bge-reranker-v2-m3";
+          rerankerEl.className = "font-bold text-emerald-600";
+        } else {
+          rerankerEl.textContent = "❌ Thiếu weights";
+          rerankerEl.className = "font-bold text-rose-500";
+        }
+
+        if (models.ollama_available || models.gemma4_exists || models.gemma4) {
+          gemmaEl.textContent = `✅ ${diag.llm_engine_mode || 'Gemma 4 Ready'}`;
+          gemmaEl.className = "font-bold text-emerald-600";
+        } else {
+          gemmaEl.textContent = "❌ Thiếu Gemma 4";
+          gemmaEl.className = "font-bold text-rose-500";
+        }
+
+        const pgOk = diag.database ? diag.database.postgres_pgvector_connected : Boolean(diag.pgvector_connected);
+        if (pgOk) {
+          dbEl.textContent = "✅ Postgres pgvector";
+          dbEl.className = "font-bold text-emerald-600";
+        } else {
+          dbEl.textContent = "🟡 InMemory Fallback (DB Offline)";
+          dbEl.className = "font-bold text-amber-600";
+        }
+
+        if (diag.default_prompt) {
+          defaultPromptText = diag.default_prompt;
+        }
+      } catch (err) {
+        console.error("Diagnostics load error", err);
+      }
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      restoreApiConfig();
+      loadDiagnostics();
+      loadRagPresets();
+    });
+
+    function setMode(mode) {
+      currentMode = mode;
+      const mockBtn = document.getElementById('modeMockBtn');
+      const realBtn = document.getElementById('modeRealBtn');
+      if (mode === 'mock') {
+        mockBtn.className = "px-3.5 py-1.5 rounded-full bg-kitsune-coral text-white font-semibold shadow-xs mochi-press";
+        realBtn.className = "px-3.5 py-1.5 rounded-full text-plum-muted hover:text-plum-ink mochi-press";
+        document.getElementById('searchModeSelect').value = 'mock';
+        document.getElementById('ragEmbedderMode').value = 'mock';
+        document.getElementById('ragRerankerMode').value = 'mock';
+        document.getElementById('ragLlmEngine').value = 'mock';
+      } else {
+        realBtn.className = "px-3.5 py-1.5 rounded-full bg-kitsune-coral text-white font-semibold shadow-xs mochi-press";
+        mockBtn.className = "px-3.5 py-1.5 rounded-full text-plum-muted hover:text-plum-ink mochi-press";
+        document.getElementById('searchModeSelect').value = 'real';
+        document.getElementById('ragEmbedderMode').value = 'real';
+        document.getElementById('ragRerankerMode').value = 'real';
+        document.getElementById('ragLlmEngine').value = 'auto';
+      }
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-kitsune-coral'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-kitsune-coral'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('border-kitsune-coral');
+      if (e.dataTransfer.files.length) handleFileSelected(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) handleFileSelected(e.target.files[0]);
+    });
+
+    function handleFileSelected(file) {
+      selectedFile = file;
+      fileNameDisplay.textContent = `🎵 ${file.name}`;
+      fileSizeDisplay.textContent = `Dung lượng: ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+      startProcessBtn.disabled = false;
+    }
+
+    sampleAudioBtn.addEventListener('click', async () => {
+      try {
+        sampleAudioBtn.textContent = "⏳ Đang nạp file mẫu...";
+        const resp = await fetch('/sample-audio');
+        if (!resp.ok) throw new Error("Không thể tải file mẫu");
+        const blob = await resp.blob();
+        const file = new File([blob], "sample_lecture_vi.wav", { type: "audio/wav" });
+        handleFileSelected(file);
+      } catch (err) {
+        alert("Lỗi tải file mẫu: " + err.message);
+      } finally {
+        sampleAudioBtn.innerHTML = `<span>🎯</span> Dùng File Âm Thanh Mẫu (sample_lecture_vi.wav)`;
+      }
+    });
+
+    async function runFastStage2(mode) {
+      if (!currentLectureId) {
+        alert("Hãy upload và xử lý 1 lecture trước để chạy lại Stage 2 (/api/v1/lectures/{id}/reprocess?stage=stage2)!");
+        return;
+      }
+      const realBtn = document.getElementById('fastStage2RealBtn');
+      const mockBtn = document.getElementById('fastStage2MockBtn');
+      realBtn.disabled = true;
+      mockBtn.disabled = true;
+
+      trackerSection.classList.remove('hidden');
+      resultSection.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      resetSteps();
+      markStepDone('step-staged');
+      markStepDone('step-normalize');
+      markStepDone('step-asr');
+      markStepActive('step-chunking');
+      updateProgress(80, "Đang reprocess Stage 2 ([I5] Chunking + [I6] BGE-M3)...", "CHUNKING");
+
+      try {
+        const res = await apiFetch(`/api/v1/lectures/${currentLectureId}/reprocess?stage=stage2`, { method: 'POST' });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        currentJobId = data.job_id || data.jobId;
+        currentLectureId = data.lecture_id || data.lectureId || currentLectureId;
+        hasAudioSource = true;
+        startPolling(currentJobId);
+      } catch (err) {
+        showError("Lỗi Reprocess Stage 2: " + err.message);
+        updateProgress(0, "Stage 2 gặp lỗi.", "FAILED");
+      } finally {
+        realBtn.disabled = false;
+        mockBtn.disabled = false;
+      }
+    }
+
+    startProcessBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      startProcessBtn.disabled = true;
+      trackerSection.classList.remove('hidden');
+      resultSection.classList.add('hidden');
+      errorCard.classList.add('hidden');
+      resetSteps();
+      updateProgress(5, "Đang tải tệp lên Core BE (/api/v1/lectures)...", "QUEUED");
+
+      try {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("title", selectedFile.name);
+        formData.append("language", "vi");
+
+        const uploadRes = await apiFetch('/api/v1/lectures', { method: 'POST', body: formData });
+        if (!uploadRes.ok) throw new Error(await uploadRes.text() || "Upload thất bại");
+        const uploadData = await uploadRes.json();
+
+        currentJobId = uploadData.job_id || uploadData.jobId;
+        currentLectureId = uploadData.lecture_id || uploadData.lectureId;
+        hasAudioSource = true;
+        markStepDone('step-staged');
+
+        updateProgress(10, "Đã đưa vào hàng đợi xử lý...", uploadData.status || "QUEUED");
+        document.getElementById('searchModeSelect').value = currentMode;
+        startPolling(currentJobId);
+      } catch (err) {
+        showError("Lỗi khởi tạo: " + err.message);
+        startProcessBtn.disabled = false;
+      }
+    });
+
+    function startPolling(jobId) {
+      if (pollInterval) clearInterval(pollInterval);
+      pollInterval = setInterval(async () => {
+        try {
+          const res = await apiFetch(`/api/v1/jobs/${jobId}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          const pct = data.progress_percentage ?? data.progress ?? 0;
+
+          updateProgress(pct, data.message || data.status, data.status);
+
+          if (pct >= 15) markStepDone('step-normalize');
+          if (pct >= 25 && pct < 75 && data.status === 'PROCESSING_STT') markStepActive('step-asr');
+          if (pct >= 75 || ['STT_COMPLETED', 'CHUNKING', 'EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-asr');
+          if (data.status === 'CHUNKING') markStepActive('step-chunking');
+          if (pct >= 88 || ['EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-chunking');
+          if (data.status === 'EMBEDDING') markStepActive('step-embedding');
+          if (pct >= 96 || data.status === 'READY') markStepDone('step-embedding');
+
+          if (pct >= 100 || data.status === 'READY') {
+            markStepDone('step-db');
+            clearInterval(pollInterval);
+            await fetchFinalResults(jobId, true);
+            loadDiagnostics();
+          } else if (data.status === 'FAILED') {
+            clearInterval(pollInterval);
+            showError(data.error_message || data.errorMessage || "Pipeline xử lý gặp sự cố.");
+            startProcessBtn.disabled = false;
+          }
+        } catch (e) {
+          console.error("Polling error", e);
+        }
+      }, 450);
+    }
+
+    function showError(msg) {
+      errorCard.classList.remove('hidden');
+      errorMessageText.textContent = msg;
+    }
+
+    function vectorNorm(vec) {
+      if (!Array.isArray(vec) || vec.length === 0) return 0;
+      let sumSq = 0;
+      for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
+      return Math.sqrt(sumSq);
+    }
+
+    async function fetchFinalResults(jobId, withAudio) {
+      try {
+        const [trRes, chRes] = await Promise.all([
+          apiFetch(`/api/v1/lectures/${currentLectureId}/transcript`),
+          apiFetch(`/api/v1/lectures/${currentLectureId}/chunks`),
+        ]);
+        if (!trRes.ok) throw new Error(`Transcript HTTP ${trRes.status}`);
+        if (!chRes.ok) throw new Error(`Chunks HTTP ${chRes.status}`);
+        const transcript = await trRes.json();
+        const chunksPayload = await chRes.json();
+        const result = {
+          manifest: { lecture_id: currentLectureId },
+          transcript,
+          chunks: chunksPayload,
+          db_backend: 'Core BE',
+          db_chunks_count: (chunksPayload.chunks || []).length,
+        };
+        fullChunksPayload = result.chunks;
+
+        // Setup audio player
+        if (withAudio) {
+          const audioRes = await apiFetch(`/api/v1/lectures/${currentLectureId}/audio`);
+          if (audioRes.ok) {
+            const audioBlob = await audioRes.blob();
+            audioPlayer.src = URL.createObjectURL(audioBlob);
+            audioPlayer.classList.remove('hidden');
+            audioPlayerNote.classList.add('hidden');
+          }
+        } else {
+          audioPlayer.removeAttribute('src');
+          audioPlayer.classList.add('hidden');
+          audioPlayerNote.classList.remove('hidden');
+        }
+
+        const totalSegs = result.transcript && result.transcript.segments ? result.transcript.segments.length : 0;
+        const totalChunks = result.chunks && result.chunks.chunks ? result.chunks.chunks.length : 0;
+        document.getElementById('resultMetaSummary').textContent =
+          `Job ${jobId.slice(0, 8)}... • Lecture ${currentLectureId.slice(0, 8)}... • ${totalSegs} segments • ${totalChunks} chunks • DB: ${result.db_backend} (${result.db_chunks_count} rows)`;
+
+        // Tab 1: Segments
+        const segContainer = document.getElementById('segmentsContainer');
+        segContainer.innerHTML = '';
+        if (result.transcript && result.transcript.segments) {
+          result.transcript.segments.forEach(seg => {
+            const div = document.createElement('div');
+            div.className = "p-3 rounded-2xl bg-white/80 hover:bg-white border border-sakura-pink/50 transition-colors flex items-start gap-3 shadow-2xs";
+            div.innerHTML = `
+              <button onclick="seekAudio(${Number(seg.start_time_seconds)})" class="px-2.5 py-1 rounded-full bg-matcha-mint/65 hover:bg-matcha-mint text-plum-ink font-mono text-xs font-bold mochi-press flex-shrink-0">
+                ${escapeHtml(seg.timestamp_label)}
+              </button>
+              <div class="flex-1">
+                <span class="text-[10px] font-mono text-plum-muted">#${seg.id} (${seg.start_time_seconds}s → ${seg.end_time_seconds}s)</span>
+                <p class="text-xs text-plum-ink leading-relaxed mt-0.5">${escapeHtml(seg.text)}</p>
+              </div>
+            `;
+            segContainer.appendChild(div);
+          });
+        }
+
+        // Tab 2: Chunks [I5] & BGE-M3 [I6]
+        renderChunksTab(result.chunks);
+
+        // Tab 4: JSON Artifacts
+        const jsonCode = document.getElementById('transcriptJsonCode');
+        const jsonStr = JSON.stringify(result.transcript, null, 2);
+        jsonCode.textContent = jsonStr;
+        document.getElementById('downloadTranscriptLink').href =
+          'data:application/json;charset=utf-8,' + encodeURIComponent(jsonStr);
+
+        const chunksCode = document.getElementById('chunksJsonCode');
+        if (result.chunks) {
+          const previewChunks = {
+            ...result.chunks,
+            chunks: (result.chunks.chunks || []).map(c => ({
+              ...c,
+              embedding_half: Array.isArray(c.embedding_half)
+                ? [...c.embedding_half.slice(0, 8), `... (${c.embedding_half.length} dims total)`]
+                : c.embedding_half
+            }))
+          };
+          chunksCode.textContent = JSON.stringify(previewChunks, null, 2);
+          document.getElementById('downloadChunksLink').href =
+            'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(result.chunks, null, 2));
+        } else {
+          chunksCode.textContent = "// Chưa có chunks.json";
+        }
+
+        // Tab 5: Manifest
+        document.getElementById('manifestJsonCode').textContent = JSON.stringify(result.manifest, null, 2);
+
+        // Tab 6: DB Inspection
+        renderDbTab(result);
+
+        resultSection.classList.remove('hidden');
+        startProcessBtn.disabled = !selectedFile;
+      } catch (err) {
+        console.error("Fetch result error", err);
+        showError("Không thể tải kết quả: " + err.message);
+      }
+    }
+
+    function renderChunksTab(chunksArtifact) {
+      const summaryEl = document.getElementById('chunksSummaryBar');
+      const container = document.getElementById('chunksContainer');
+      container.innerHTML = '';
+
+      if (!chunksArtifact || !chunksArtifact.chunks || chunksArtifact.chunks.length === 0) {
+        summaryEl.innerHTML = '<span class="text-plum-muted">Chưa có dữ liệu Stage 2 chunks.json.</span>';
+        return;
+      }
+
+      const chunks = chunksArtifact.chunks;
+      const maxTok = Math.max(...chunks.map(c => c.token_count || 0));
+      const allWithin512 = maxTok <= (chunksArtifact.max_tokens || 512);
+      const firstDim = chunks[0].embedding_half ? chunks[0].embedding_half.length : 0;
+
+      summaryEl.innerHTML = `
+        <span class="px-3 py-1 rounded-full bg-matcha-mint/60 font-bold text-plum-ink">Tổng: ${chunks.length} chunks</span>
+        <span class="px-3 py-1 rounded-full ${allWithin512 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'} font-bold">
+          Max Tokens: ${maxTok} / ${chunksArtifact.max_tokens || 512} ${allWithin512 ? '✓' : '⚠️'}
+        </span>
+        <span class="px-3 py-1 rounded-full bg-mist-sky/50 font-bold text-plum-ink">Overlap: ${chunksArtifact.overlap_tokens || 64} tokens</span>
+        <span class="px-3 py-1 rounded-full bg-sakura-pink/40 font-bold text-plum-ink">Model: ${escapeHtml(chunksArtifact.model)} (${firstDim}-d halfvec)</span>
+        <span class="px-3 py-1 rounded-full bg-mochi-yellow/50 font-bold text-plum-ink">Thời gian Stage 2: ${chunksArtifact.processing_seconds || 0}s</span>
+      `;
+
+      chunks.forEach(chunk => {
+        const lexEntries = Object.entries(chunk.lexical_weights || {})
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 12);
+        const lexHtml = lexEntries.length
+          ? lexEntries.map(([tok, wt]) =>
+              `<span class="px-2 py-0.5 rounded-full bg-mochi-yellow/45 border border-amber-300/60 font-mono text-[11px] text-plum-ink">${escapeHtml(tok)}: <strong>${Number(wt).toFixed(3)}</strong></span>`
+            ).join(' ')
+          : '<span class="text-[11px] text-plum-muted italic">Không có lexical weights</span>';
+
+        const vec = Array.isArray(chunk.embedding_half) ? chunk.embedding_half : [];
+        const normVal = vectorNorm(vec);
+        const previewDims = vec.slice(0, 12).map(v => Number(v).toFixed(4)).join(', ');
+
+        const prevBtn = chunk.prev_chunk_id
+          ? `<button onclick="jumpToChunk('${chunk.prev_chunk_id}')" class="px-2 py-0.5 rounded-full bg-white border border-sakura-pink text-[10px] font-mono text-kitsune-coral hover:bg-sakura-pink/20">← prev: ${chunk.prev_chunk_id.slice(0, 8)}</button>`
+          : `<span class="px-2 py-0.5 rounded-full bg-white/60 border border-sakura-pink/30 text-[10px] font-mono text-plum-muted">prev: null</span>`;
+
+        const nextBtn = chunk.next_chunk_id
+          ? `<button onclick="jumpToChunk('${chunk.next_chunk_id}')" class="px-2 py-0.5 rounded-full bg-white border border-sakura-pink text-[10px] font-mono text-kitsune-coral hover:bg-sakura-pink/20">next: ${chunk.next_chunk_id.slice(0, 8)} →</button>`
+          : `<span class="px-2 py-0.5 rounded-full bg-white/60 border border-sakura-pink/30 text-[10px] font-mono text-plum-muted">next: null</span>`;
+
+        const card = document.createElement('div');
+        card.id = `chunk-card-${chunk.id}`;
+        card.className = "p-4 rounded-2xl bg-white/85 border border-sakura-pink/55 shadow-xs space-y-3 transition-all";
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 rounded-full bg-kitsune-coral text-white font-mono text-xs font-bold">Chunk #${chunk.chunk_index}</span>
+              <button onclick="seekAudio(${Number(chunk.start_time_seconds)})" class="px-2.5 py-1 rounded-full bg-matcha-mint/70 hover:bg-matcha-mint text-plum-ink font-mono text-xs font-bold mochi-press">
+                🕒 ${escapeHtml(chunk.start_timestamp_display)} → ${escapeHtml(chunk.end_timestamp_display)}
+              </button>
+              <span class="px-2.5 py-1 rounded-full bg-mist-sky/45 text-plum-ink font-mono text-xs font-semibold">
+                ${chunk.token_count} / 512 tokens
+              </span>
+              <span class="text-[10px] font-mono text-plum-muted">id: ${chunk.id.slice(0, 13)}...</span>
+            </div>
+            <div class="flex items-center gap-1.5">${prevBtn}${nextBtn}</div>
+          </div>
+
+          <p class="text-xs text-plum-ink leading-relaxed bg-washi-cream/80 p-3 rounded-xl border border-sakura-pink/30">${escapeHtml(chunk.content)}</p>
+
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-plum-muted">🏷️ BGE-M3 Sparse Lexical Weights (Top ${lexEntries.length}):</div>
+            <div class="flex flex-wrap gap-1.5">${lexHtml}</div>
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-plum-ink/95 text-emerald-200 font-mono text-[11px] flex flex-col gap-1">
+            <div class="flex items-center justify-between text-[10px] text-sakura-pink">
+              <span>📐 embedding_half (${vec.length}-d FP16)</span>
+              <span>||v||₂ = ${normVal.toFixed(4)}</span>
+            </div>
+            <div class="truncate">[${previewDims}${vec.length > 12 ? ', ...' : ''}]</div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function jumpToChunk(chunkId) {
+      const target = document.getElementById(`chunk-card-${chunkId}`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('chunk-highlight');
+      setTimeout(() => target.classList.remove('chunk-highlight'), 1800);
+    }
+
+    function setSearchQuery(q) {
+      document.getElementById('searchQueryInput').value = q;
+      runHybridSearch();
+    }
+
+    async function runHybridSearch() {
+      if (!currentLectureId) {
+        alert("Hãy chạy Stage 2 hoặc Full Pipeline trước để có dữ liệu lecture_id!");
+        return;
+      }
+      const query = document.getElementById('searchQueryInput').value.trim();
+      if (!query) return;
+
+      const mode = document.getElementById('searchModeSelect').value;
+      const topK = Number(document.getElementById('searchTopKSelect').value || 5);
+      const btn = document.getElementById('runSearchBtn');
+      const statusBanner = document.getElementById('searchStatusBanner');
+      const container = document.getElementById('searchResultsContainer');
+
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang truy vấn...";
+
+      try {
+        const res = await apiFetch('/api/v1/search/hybrid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lecture_id: currentLectureId,
+            query: query,
+            top_k: topK,
+            mode: mode
+          })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        statusBanner.classList.remove('hidden');
+        statusBanner.textContent = `⚡ Tìm thấy ${data.results.length} chunks khớp truy vấn "${data.query}" • Backend: ${data.backend} • Mode: ${data.mode} • Latency: ${data.latency_ms} ms`;
+
+        container.innerHTML = '';
+        if (data.results.length === 0) {
+          container.innerHTML = '<div class="p-6 rounded-2xl bg-white/75 text-center text-xs text-plum-muted">Không có chunk nào khớp truy vấn.</div>';
+          return;
+        }
+
+        data.results.forEach((item, idx) => {
+          const lexPills = Object.entries(item.lexical_weights || {})
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)
+            .map(([t, w]) => `<span class="px-2 py-0.5 rounded-full bg-mochi-yellow/40 font-mono text-[10px]">${escapeHtml(t)}: ${Number(w).toFixed(3)}</span>`)
+            .join(' ');
+
+          const ctxCards = (item.expanded_context || []).map(ctx => {
+            const isCurr = ctx.position === 'CURRENT';
+            const badgeCls = isCurr
+              ? 'bg-kitsune-coral text-white'
+              : (ctx.position === 'PREVIOUS' ? 'bg-mist-sky/60 text-plum-ink' : 'bg-matcha-mint/60 text-plum-ink');
+            const boxCls = isCurr
+              ? 'bg-kitsune-coral/10 border-kitsune-coral/60'
+              : 'bg-white/75 border-sakura-pink/40';
+            return `
+              <div class="p-2.5 rounded-xl border ${boxCls} space-y-1">
+                <div class="flex items-center gap-2 text-[10px] font-mono">
+                  <span class="px-2 py-0.5 rounded-full font-bold ${badgeCls}">${escapeHtml(ctx.position)}</span>
+                  <span class="font-bold text-plum-ink">${escapeHtml(ctx.start_timestamp_display)} → ${escapeHtml(ctx.end_timestamp_display)}</span>
+                </div>
+                <p class="text-[11px] text-plum-ink leading-relaxed">${escapeHtml(ctx.content)}</p>
+              </div>
+            `;
+          }).join('');
+
+          const card = document.createElement('div');
+          card.className = "p-4 rounded-2xl bg-white/90 border border-sakura-pink/60 shadow-xs space-y-3";
+          card.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full bg-plum-ink text-white font-mono text-xs font-bold">#${idx + 1} (Chunk #${item.chunk_index})</span>
+                <button onclick="seekAudio(${Number(item.start_time_seconds)})" class="px-2.5 py-1 rounded-full bg-matcha-mint/70 hover:bg-matcha-mint text-plum-ink font-mono text-xs font-bold mochi-press">
+                  🕒 ${escapeHtml(item.start_timestamp_display)} → ${escapeHtml(item.end_timestamp_display)}
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                <span class="px-2.5 py-0.5 rounded-full bg-kitsune-coral/15 text-kitsune-hover font-bold">RRF: ${Number(item.rrf_total_score).toFixed(5)}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-mist-sky/40 text-plum-ink">Dense: ${Number(item.dense_score).toFixed(4)}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-sakura-pink/35 text-plum-ink">LexRank: ${item.lexical_rank ?? '—'}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-matcha-mint/45 text-plum-ink">FuzzyRank: ${item.fuzzy_rank ?? '—'}</span>
+              </div>
+            </div>
+
+            <p class="text-xs font-medium text-plum-ink bg-washi-cream p-3 rounded-xl border border-sakura-pink/35">${escapeHtml(item.content)}</p>
+
+            ${lexPills ? `<div class="flex flex-wrap items-center gap-1">${lexPills}</div>` : ''}
+
+            <details class="group">
+              <summary class="cursor-pointer text-[11px] font-bold text-kitsune-coral hover:underline">
+                📚 Xem Ngữ Cảnh Mở Rộng 3 Chiều (PREVIOUS / CURRENT / NEXT) — ${(item.expanded_context || []).length} đoạn
+              </summary>
+              <div class="mt-2 space-y-2">${ctxCards}</div>
+            </details>
+          `;
+          container.appendChild(card);
+        });
+      } catch (err) {
+        statusBanner.classList.remove('hidden');
+        statusBanner.textContent = "❌ Lỗi tìm kiếm: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔍 Tìm Kiếm RRF";
+      }
+    }
+
+    function renderDbTab(result) {
+      const dbSummary = document.getElementById('dbConnectionSummary');
+      const isPg = result.db_backend === 'postgres_pgvector';
+      dbSummary.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="px-3 py-1 rounded-full font-bold ${isPg ? 'bg-matcha-mint text-plum-ink' : 'bg-mochi-yellow text-plum-ink'}">
+            ${isPg ? '🐘 Đang lưu trực tiếp trên PostgreSQL + pgvector' : '🟡 Đang dùng InMemoryChunkStore Fallback (Postgres offline)'}
+          </span>
+        </div>
+        <div class="font-mono font-bold text-plum-ink">
+          rag.lecture_chunks rows: ${result.db_chunks_count ?? 0}
+        </div>
+      `;
+
+      const jobStatus = (result.job_state && result.job_state.status) ||
+        (result.manifest.chunking && result.manifest.chunking.status === 'COMPLETED' ? 'READY' : 'STT_COMPLETED');
+      const jobProgress = (result.job_state && result.job_state.progress) || 100;
+
+      const tbodyJobs = document.getElementById('dbJobsTableBody');
+      tbodyJobs.innerHTML = `
+        <tr>
+          <td class="p-2 text-kitsune-coral font-bold">${escapeHtml(result.manifest.job_id.substring(0, 13))}...</td>
+          <td class="p-2 text-plum-muted">${escapeHtml(result.manifest.lecture_id.substring(0, 13))}...</td>
+          <td class="p-2"><span class="px-2 py-0.5 rounded-full bg-matcha-mint text-plum-ink font-semibold">${escapeHtml(jobStatus)}</span></td>
+          <td class="p-2 font-bold text-emerald-700">${jobProgress}%</td>
+          <td class="p-2 text-plum-muted">${new Date().toLocaleTimeString()}</td>
+        </tr>
+      `;
+
+      const tbodyChunks = document.getElementById('dbChunksTableBody');
+      tbodyChunks.innerHTML = '';
+      const chunks = result.chunks && result.chunks.chunks ? result.chunks.chunks : [];
+      if (chunks.length > 0) {
+        chunks.forEach(c => {
+          const tr = document.createElement('tr');
+          const lexCount = Object.keys(c.lexical_weights || {}).length;
+          const prevShort = c.prev_chunk_id ? c.prev_chunk_id.slice(0, 6) : 'null';
+          const nextShort = c.next_chunk_id ? c.next_chunk_id.slice(0, 6) : 'null';
+          tr.innerHTML = `
+            <td class="p-2 font-bold text-plum-ink">#${c.chunk_index}</td>
+            <td class="p-2 text-kitsune-coral font-bold">${escapeHtml(c.start_timestamp_display)} → ${escapeHtml(c.end_timestamp_display)}</td>
+            <td class="p-2">${c.token_count}</td>
+            <td class="p-2">${Array.isArray(c.embedding_half) ? c.embedding_half.length : 0}-d</td>
+            <td class="p-2">${lexCount} keys</td>
+            <td class="p-2 text-[10px] text-plum-muted">${prevShort} / ${nextShort}</td>
+            <td class="p-2 text-plum-ink truncate max-w-[260px]">${escapeHtml(c.content)}</td>
+          `;
+          tbodyChunks.appendChild(tr);
+        });
+      }
+      refreshRagTelemetry();
+    }
+
+    // =====================================================================
+    // 2-Pass Pre-RAG & Gemma 4 ([Q1]–[Q6+]) Controls (No Semantic Cache)
+    // =====================================================================
+    let ragPresetsCache = null;
+    let extraStageCounter = 0;
+
+    async function loadRagPresets() {
+      try {
+        const res = await apiFetch('/api/v1/rag/presets');
+        if (!res.ok) return;
+        ragPresetsCache = await res.json();
+        const prepEl = document.getElementById('ragQueryPrepPromptInput');
+        if (prepEl && !prepEl.value.trim()) {
+          prepEl.value = ragPresetsCache.default_query_system_prompt || '';
+        }
+        const selectEl = document.getElementById('ragPresetSelect');
+        if (selectEl && Array.isArray(ragPresetsCache.presets)) {
+          selectEl.innerHTML = ragPresetsCache.presets.map(p =>
+            `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`
+          ).join('');
+          applyRagPreset();
+        }
+      } catch (err) {
+        console.error('Failed to load RAG presets', err);
+      }
+    }
+
+    function resetQueryPrepSystemPrompt() {
+      if (ragPresetsCache && ragPresetsCache.default_query_system_prompt) {
+        document.getElementById('ragQueryPrepPromptInput').value = ragPresetsCache.default_query_system_prompt;
+      }
+    }
+
+    function applyRagPreset() {
+      if (!ragPresetsCache || !Array.isArray(ragPresetsCache.presets)) return;
+      const selectedId = document.getElementById('ragPresetSelect').value;
+      const preset = ragPresetsCache.presets.find(p => p.id === selectedId);
+      if (!preset) return;
+      document.getElementById('ragAnswerPromptInput').value = preset.system_prompt || '';
+      document.getElementById('ragResponseFormat').value = preset.default_response_format || 'text';
+    }
+
+    function addExtraStageRow() {
+      extraStageCounter += 1;
+      const idx = extraStageCounter;
+      const container = document.getElementById('extraStagesContainer');
+      const row = document.createElement('div');
+      row.className = "extra-stage-row p-3 rounded-xl bg-white/90 border border-sakura-pink/55 space-y-2";
+      row.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-1 font-bold text-plum-ink">
+              <input type="checkbox" class="stage-enabled accent-kitsune-coral" checked>
+              Stage ID:
+            </label>
+            <input type="text" class="stage-id font-mono text-xs px-2.5 py-1 rounded-lg border border-sakura-pink/60 bg-white w-36" value="q${5 + idx}_custom">
+            <select class="stage-format text-xs font-semibold px-2 py-1 rounded-lg border border-sakura-pink/60 bg-white">
+              <option value="text" selected>Text</option>
+              <option value="json">JSON</option>
+            </select>
+            <label class="text-[11px] text-plum-muted">Temp:
+              <input type="number" step="0.1" min="0" max="1.5" value="0.2" class="stage-temp w-14 px-1.5 py-0.5 rounded border border-sakura-pink/60 bg-white font-mono">
+            </label>
+          </div>
+          <button onclick="this.closest('.extra-stage-row').remove()" class="px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold">✕ Xóa</button>
+        </div>
+        <textarea rows="2" class="stage-prompt w-full text-[11px] font-mono p-2 rounded-lg border border-sakura-pink/60 bg-white" placeholder="Nhập System Prompt cho bước Gemma 4 mở rộng này...">Kiểm tra lại toàn bộ thuật ngữ chuyên ngành và thêm một dòng tóm tắt chốt ý ở cuối, giữ nguyên mốc [MM:SS].</textarea>
+      `;
+      container.appendChild(row);
+    }
+
+    function collectExtraStages() {
+      const rows = document.querySelectorAll('#extraStagesContainer .extra-stage-row');
+      const stages = [];
+      rows.forEach((row, i) => {
+        const stageId = (row.querySelector('.stage-id').value || `q${6 + i}_extra`).trim();
+        const sysPrompt = (row.querySelector('.stage-prompt').value || '').trim();
+        const respFmt = row.querySelector('.stage-format').value || 'text';
+        const temp = Number(row.querySelector('.stage-temp').value || 0.2);
+        const enabled = Boolean(row.querySelector('.stage-enabled').checked);
+        if (sysPrompt) {
+          stages.push({
+            stageId: stageId,
+            systemPrompt: sysPrompt,
+            responseFormat: respFmt,
+            temperature: temp,
+            maxNewTokens: 512,
+            enabled: enabled
+          });
+        }
+      });
+      return stages;
+    }
+
+    function setRagQuery(q) {
+      document.getElementById('ragQueryInput').value = q;
+      runMultiPassRag();
+    }
+
+    async function runMultiPassRag() {
+      if (!currentLectureId) {
+        alert("Hãy chạy Stage 2 hoặc Full Pipeline trước để có dữ liệu lecture_id!");
+        return;
+      }
+      const query = document.getElementById('ragQueryInput').value.trim();
+      if (!query) return;
+
+      const btn = document.getElementById('runRagBtn');
+      const wrapper = document.getElementById('ragResultsWrapper');
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang chạy [Q1]–[Q6+]...";
+
+      try {
+        const payload = {
+          lectureId: currentLectureId,
+          query: query,
+          topK: Number(document.getElementById('ragTopK').value || 5),
+          retrievalTopK: 25,
+          querySystemPrompt: document.getElementById('ragQueryPrepPromptInput').value.trim() || null,
+          systemPrompt: document.getElementById('ragAnswerPromptInput').value.trim() || null,
+          promptProfile: document.getElementById('ragPresetSelect').value || 'qa_refine',
+          responseFormat: document.getElementById('ragResponseFormat').value || 'text',
+          useExpandedContext: document.getElementById('ragUseExpanded').checked,
+          extraStages: collectExtraStages(),
+          embedderMode: document.getElementById('ragEmbedderMode').value,
+          rerankerMode: document.getElementById('ragRerankerMode').value,
+          llmEngine: document.getElementById('ragLlmEngine').value
+        };
+
+        const res = await apiFetch('/api/v1/rag/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        renderRagResults(data);
+        wrapper.classList.remove('hidden');
+        refreshRagTelemetry();
+      } catch (err) {
+        alert("Lỗi 2-Pass Pre-RAG: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🦙 Chạy 2-Pass Pre-RAG ([Q1]–[Q6+])";
+      }
+    }
+
+    function renderRagResults(data) {
+      const tel = data.telemetry || {};
+
+      document.getElementById('ragTelemetryStrip').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1 rounded-full bg-mist-sky/60 text-plum-ink font-bold">🔄 2-PASS PRE-RAG (NO CACHE)</span>
+            <span class="px-2.5 py-1 rounded-full bg-sakura-pink/35 font-mono font-bold text-plum-ink">Total: ${tel.total_ms ?? 0} ms</span>
+            <span class="px-2.5 py-1 rounded-full bg-white border border-sakura-pink/50 font-mono text-[11px]">Backend: ${escapeHtml(data.backend || '')}</span>
+          </div>
+          <span class="font-mono text-[10px] text-plum-muted">Stages: ${(data.stage_outputs || []).length} passes</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px] font-mono pt-1">
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q1] Gemma Prep</strong><div>${tel.query_prep_ms ?? 0} ms</div></div>
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q2] BGE-M3 Embed</strong><div>${tel.embed_ms ?? 0} ms</div></div>
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q2] 3-Stream RRF</strong><div>${tel.retrieval_ms ?? 0} ms (${tel.candidates_retrieved ?? 0} hits)</div></div>
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q3] 3-Way Expand</strong><div>${tel.expand_ms ?? 0} ms</div></div>
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q4] Reranker</strong><div>${tel.rerank_ms ?? 0} ms (Top ${tel.reranked_count ?? 0})</div></div>
+          <div class="p-2 rounded-xl bg-washi-cream border border-sakura-pink/35"><strong>[Q5+] Gemma + RAG</strong><div>${tel.llm_ms ?? 0} ms</div></div>
+        </div>
+      `;
+
+      document.getElementById('ragPreparedQueryOutput').textContent = data.prepared_query || data.query || '(Không có đầu ra Pass 1)';
+      document.getElementById('ragFinalOutput').textContent = data.answer || '';
+
+      const citations = data.citations || [];
+      document.getElementById('ragCitationPills').innerHTML = citations.map(c =>
+        `<button onclick="seekAudio(${Number(c.start_time_seconds)})" class="px-2.5 py-1 rounded-full bg-matcha-mint/70 hover:bg-matcha-mint text-plum-ink font-mono text-[11px] font-bold mochi-press">
+          ▶ [${escapeHtml(c.start_timestamp_display)} - ${escapeHtml(c.end_timestamp_display)}] (Rerank ${Number(c.rerank_score).toFixed(3)})
+        </button>`
+      ).join('');
+
+      const rrList = document.getElementById('ragRerankedList');
+      rrList.innerHTML = citations.length ? citations.map((c, idx) => `
+        <div class="p-3 rounded-xl bg-washi-cream border border-sakura-pink/40 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-plum-ink text-white font-bold">#${idx + 1} (Chunk #${c.chunk_index})</span>
+              <button onclick="seekAudio(${Number(c.start_time_seconds)})" class="px-2 py-0.5 rounded-full bg-matcha-mint/70 font-bold text-plum-ink">🕒 ${escapeHtml(c.start_timestamp_display)} → ${escapeHtml(c.end_timestamp_display)}</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span class="px-2 py-0.5 rounded-full bg-kitsune-coral/15 text-kitsune-hover font-bold">Rerank: ${Number(c.rerank_score).toFixed(4)} (logit ${Number(c.rerank_logit).toFixed(2)})</span>
+              <span class="px-2 py-0.5 rounded-full bg-mist-sky/45">RRF: ${Number(c.rrf_total_score).toFixed(5)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sakura-pink/35">Dense: ${Number(c.dense_score).toFixed(4)}</span>
+            </div>
+          </div>
+          <p class="text-xs text-plum-ink leading-relaxed">${escapeHtml(c.content)}</p>
+        </div>
+      `).join('') : '<div class="text-xs text-plum-muted">Không có citation nào được trích xuất.</div>';
+
+      const stagesList = document.getElementById('ragStageOutputsList');
+      stagesList.innerHTML = (data.stage_outputs || []).map(st => `
+        <details class="p-3 rounded-xl bg-washi-cream border border-sakura-pink/40 text-xs">
+          <summary class="cursor-pointer font-bold text-plum-ink flex flex-wrap items-center justify-between gap-2">
+            <span>🦙 ${escapeHtml(st.stage_id)} (${escapeHtml(st.profile)} • format=${escapeHtml(st.response_format)})</span>
+            <span class="font-mono text-[11px] text-plum-muted">${escapeHtml(st.engine)} / ${escapeHtml(st.model)} • ${st.latency_ms} ms</span>
+          </summary>
+          <div class="mt-2 space-y-2 text-[11px]">
+            <div><strong>System Prompt:</strong><pre class="mt-1 p-2 rounded-lg bg-white border border-sakura-pink/30 whitespace-pre-wrap font-mono">${escapeHtml(st.system_prompt)}</pre></div>
+            <div><strong>User Prompt:</strong><pre class="mt-1 p-2 rounded-lg bg-white border border-sakura-pink/30 whitespace-pre-wrap font-mono max-h-[180px] overflow-y-auto">${escapeHtml(st.user_prompt)}</pre></div>
+            <div><strong>Output:</strong><pre class="mt-1 p-2 rounded-lg bg-plum-ink text-emerald-200 whitespace-pre-wrap font-mono max-h-[200px] overflow-y-auto">${escapeHtml(st.output)}</pre></div>
+          </div>
+        </details>
+      `).join('');
+    }
+
+    async function refreshRagTelemetry() {
+      try {
+        const url = currentLectureId ? `/api/v1/rag/telemetry?lecture_id=${currentLectureId}` : '/api/v1/rag/telemetry';
+        const res = await apiFetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const auditBody = document.getElementById('dbAuditTableBody');
+        if (auditBody) {
+          auditBody.innerHTML = (data.audit_logs || []).map(a => `
+            <tr>
+              <td class="p-2 max-w-[180px] truncate">${escapeHtml(a.query_text)}</td>
+              <td class="p-2">${a.latency_retrieval_ms ?? 0}</td>
+              <td class="p-2">${a.latency_rerank_ms ?? 0}</td>
+              <td class="p-2 font-bold text-kitsune-hover">${a.latency_llm_ms ?? 0}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="4" class="p-2 text-plum-muted italic">Chưa có audit log.</td></tr>';
+        }
+      } catch (err) {
+        console.error('Failed to refresh RAG telemetry', err);
+      }
+    }
+
+    function seekAudio(sec) {
+      if (!hasAudioSource || !audioPlayer.src) return;
+      audioPlayer.currentTime = sec;
+      audioPlayer.play();
+    }
+
+    function updateProgress(percent, msg, statusText) {
+      progressBar.style.width = `${percent}%`;
+      percentBadge.textContent = `${percent}%`;
+      if (msg) trackerMessage.textContent = msg;
+      if (statusText) statusBadge.textContent = statusText;
+    }
+
+    function markStepDone(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = "p-3 rounded-2xl bg-matcha-mint/35 border border-matcha-mint text-xs text-plum-ink flex flex-col gap-1";
+      el.querySelector('.step-icon').textContent = "✅";
+    }
+
+    function markStepActive(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = "p-3 rounded-2xl bg-kitsune-coral/15 border border-kitsune-coral text-xs text-plum-ink flex flex-col gap-1 animate-pulse";
+      el.querySelector('.step-icon').textContent = "⚡";
+    }
+
+    function resetSteps() {
+      const steps = ['step-staged', 'step-normalize', 'step-asr', 'step-chunking', 'step-embedding', 'step-db'];
+      steps.forEach(s => {
+        const el = document.getElementById(s);
+        if (el) {
+          el.className = "p-3 rounded-2xl bg-white/70 border border-sakura-pink/40 text-xs text-plum-muted flex flex-col gap-1";
+          el.querySelector('.step-icon').textContent = "⚪";
+        }
+      });
+    }
+
+    function switchTab(tabId, btnEl) {
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = "tab-btn px-4 py-2 rounded-full bg-white/75 text-plum-muted hover:text-plum-ink mochi-press whitespace-nowrap";
+      });
+      if (btnEl) {
+        btnEl.className = "tab-btn px-4 py-2 rounded-full bg-kitsune-coral text-white shadow-xs mochi-press whitespace-nowrap";
+      }
+    }
+
+    function copyContent(elemId) {
+      const text = document.getElementById(elemId).textContent;
+      navigator.clipboard.writeText(text);
+      alert("Đã sao chép nội dung vào bộ nhớ tạm!");
+    }
+
+    function copyChunksJson() {
+      if (!fullChunksPayload) return;
+      navigator.clipboard.writeText(JSON.stringify(fullChunksPayload, null, 2));
+      alert("Đã sao chép toàn bộ chunks.json (1024-d vectors + lexical_weights) vào bộ nhớ tạm!");
+    }
+  </script>
+</body>
+</html>

@@ -1,37 +1,25 @@
 # ==============================================================================
-# LectureLens Monorepo - Master Git Ignore Rules
+# LectureLens Core Backend - Git Ignore Rules
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 1. Bảo Mật & Biến Môi Trường (Secrets & Environment Files)
+# 1. Secrets & Environment Files
 # ------------------------------------------------------------------------------
 .env
-.env.local
-.env.*.local
-.env.development
-.env.test
-.env.production
-.env.staging
+.env.*
+!.env.example
 *.env
 !*.env.example
 
-# Private Keys, Certificates & Keystores
 *.pem
 *.key
 *.cert
 *.crt
-*.p12
-*.p8
-*.jks
-*.keystore
-*.mobileprovision
-google-services.json
-GoogleService-Info.plist
 
 # ------------------------------------------------------------------------------
-# 2. Ngăn Chặn Mô Hình AI & Tệp Nhị Phân Nặng (~23GB Weights)
+# 2. AI Models & Binary Weights
 # ------------------------------------------------------------------------------
-# Trọng số PyTorch, SafeTensors, ONNX, GGUF, Checkpoints
+/models/
 **/*.safetensors
 **/*.bin
 **/*.pt
@@ -39,66 +27,32 @@ GoogleService-Info.plist
 **/*.onnx
 **/*.onnx_data
 **/*.gguf
-**/*.tflite
-**/*.bpe.model
-**/*.h5
-**/*.ckpt
-
-# Cache tải về từ Hugging Face
-**/models/**/.cache/
-**/models/**/trees/
-**/models/**/download/
-**/models/**/CACHEDIR.TAG
-**/models/**/onnx/
-**/models/**/assets/
-**/models/**/imgs/
-**/models/**/*.jpg
-**/models/**/*.png
-
-# BẮT BUỘC GIỮ LẠI: .gitkeep và file cấu hình nhẹ (< 100KB)
-!**/models/**/.gitkeep
-!**/models/**/.gitattributes
-!**/models/**/config*.json
-!**/models/**/tokenizer*.json
-!**/models/**/special_tokens_map.json
-!**/models/**/generation_config.json
-!**/models/**/preprocessor_config.json
-!**/models/**/processor_config.json
-!**/models/**/normalizer.json
-!**/models/**/added_tokens.json
-!**/models/**/modules.json
-!**/models/**/sentence_bert_config.json
-!**/models/**/merges.txt
-!**/models/**/vocab.json
-!**/models/**/chat_template.jinja
-!**/models/**/README.md
 
 # ------------------------------------------------------------------------------
-# 3. Âm Thanh Bài Giảng & Dữ Liệu Tải Lên (Audio & Uploads)
+# 3. Audio, Uploads & Persistent Volumes
 # ------------------------------------------------------------------------------
+/volumes/
 **/uploads/
 **/storage/
 **/shared/audio/
-*.mp3
-*.wav
-*.m4a
-*.flac
-*.aac
-*.ogg
-
-# ------------------------------------------------------------------------------
-# 4. Cơ Sở Dữ Liệu & Volume Docker (Persistent Data)
-# ------------------------------------------------------------------------------
 **/pgdata/
 **/ollama_data/
 **/db_data/
 *.sql.gz
 *.dump
 
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.ogg
+!tests/fixtures/*.wav
+!TEST/fixtures/*.wav
+
 # ------------------------------------------------------------------------------
-# 5. Môi Trường Ảo & Package Dependencies
+# 4. Python Virtual Environments, Caches & Coverage
 # ------------------------------------------------------------------------------
-node_modules/
 .venv/
 venv/
 env/
@@ -111,40 +65,18 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # ------------------------------------------------------------------------------
-# 6. Expo & Mobile Native Artifacts (Continuous Native Generation)
-# ------------------------------------------------------------------------------
-.expo/
-web-build/
-expo-env.d.ts
-/ios/
-/android/
-.kotlin/
-*.orig.*
-.metro-health-check*
-*.tsbuildinfo
-
-# ------------------------------------------------------------------------------
-# 7. Spring Boot & Java Build Artifacts
-# ------------------------------------------------------------------------------
-**/target/
-*.jar
-*.war
-.gradle/
-
-# ------------------------------------------------------------------------------
-# 8. Logs & Debugging
+# 5. Logs, OS & IDE Metadata
 # ------------------------------------------------------------------------------
 logs/
 *.log
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# ------------------------------------------------------------------------------
-# 9. Hệ Điều Hành & IDE Metadata
-# ------------------------------------------------------------------------------
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -152,13 +84,20 @@ Desktop.ini
 .vscode/
 *.swp
 *.swo
-# Ignore toàn bộ thư mục model
-/backend/models/
-/BE/models/
 
 # ------------------------------------------------------------------------------
-# 10. AI Agent Skills, Cache & External Cloned Tools
+# 6. Local AI Agent Config, Memory & Scratch Files
 # ------------------------------------------------------------------------------
+/memory/
+/graphify-out/
+/refactor-tree/
+/docs/design/
+/docs/agents/
+.agents/
+.agent/
+AGENTS.md
+GEMINI.md
+CLAUDE.md
 tools/
 .ua/
 .understand-anything/

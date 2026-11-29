@@ -1,16 +1,41 @@
 {
   "entries": [
     {
-      "path": ".agents/skills"
+      "path": ".agents/vendor/understand-anything-plugin/skills",
+      "exclude": ["understand-figma", "understand-knowledge"]
     },
     {
-      "path": "tools/mattpocock-skills/skills/engineering"
+      "path": ".agents/vendor/mattpocock-skills/engineering"
     },
     {
-      "path": "tools/mattpocock-skills/skills/productivity"
+      "path": ".agents/vendor/mattpocock-skills/productivity",
+      "exclude": ["teach", "to-questionnaire", "wait-what"]
     },
     {
-      "path": "tools/Understand-Anything/understand-anything-plugin/skills"
+      "path": ".agents/vendor/ponytail/skills",
+      "exclude": ["ponytail-gain", "ponytail-help"]
+    },
+    {
+      "path": ".agents/vendor/ui-ux-pro-max/skills",
+      "exclude": ["banner-design", "brand", "slides"]
+    },
+    {
+      "path": ".agents/vendor/graphify-skills"
+    },
+    {
+      "path": ".agents/vendor/superpowers/skills",
+      "exclude": [
+        "brainstorming",
+        "diagnosing-superpowers",
+        "executing-plans",
+        "finishing-a-development-branch",
+        "receiving-code-review",
+        "requesting-code-review",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-superpowers",
+        "writing-plans"
+      ]
     }
   ]
 }

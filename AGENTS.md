@@ -1,119 +1,52 @@
 # 🤖 LectureLens Agent Constitution & Engineering Guidelines
 
-Tài liệu này là **Hiến Chương Kỹ Thuật (Constitution)** bắt buộc dành cho tất cả các AI Agents (Antigravity, Claude, Copilot, Cursor,...) khi tham gia đọc, thiết kế, tái cấu trúc hoặc sinh mã nguồn trong kho lưu trữ **LectureLens**.
+Tài liệu này là **Hiến Chương Kỹ Thuật (Constitution)** bắt buộc dành cho tất cả các AI Agents (Antigravity, Claude, Copilot, Cursor,...) khi tham gia đọc, thiết kế, tái cấu trúc hoặc sinh mã nguồn trong kho lưu trữ **LectureLens Core Backend**.
+
+---
+
+## 0. 📌 Session Bootstrap & Global Agent Rules (`RULE&SKILL`)
+
+At the start of **every new chat session**, read and strictly enforce `.agents/rules/session-bootstrap.md` before exploring arbitrary files, planning, or editing code.
+
+- **Startup rule**: `.agents/rules/session-bootstrap.md` (Graphify primary -> Understand-Anything fallback; Matt Pocock primary workflow + targeted Superpowers/Ponytail/UI-UX/`refactor-tree` add-ons).
+- **Coding rule**: `.agents/rules/portable-code.md` (write portable cross-machine code by default; tune to user-provided machine specs only when explicitly requested for performance).
+- **Clarification rule**: `.agents/rules/clarify-before-implement.md` (ask clarifying questions whenever a prompt is shallow or ambiguous before planning details or implementing).
+- **Memory & Gitignore rule**: `.agents/rules/project-memory-and-gitignore.md` (create/maintain local `memory/` and ignore `memory/`, `docs/design/` on team repos, `graphify-out/`, `refactor-tree/`, and local-only Agent files in `.gitignore`).
+- **UX/UI Design Spec rule**: `.agents/rules/ux-ui-design-spec.md` (for UX/UI work, document agreed decisions in `docs/design/UX.md` and `docs/design/DESIGN.md` first, implement strictly to spec, keep synced, and stay local via `.gitignore`).
+- **Git safety rule**: `.agents/rules/git-safety.md` (strictly forbidden to `git commit`, `git push`, or mutate Git history/remotes without explicit user permission; overrides any skill).
+- **Change reporting rule**: `.agents/rules/change-reporting.md` (report every change concretely — exact files, before/after delta, reason, impact, verification — and keep memory/specs updated clearly without vagueness).
+- **Template sync rule**: `.agents/rules/template-sync.md` (at session start, check `RULE&SKILL` via `.agents/.source` or `RULE_SKILL_SOURCE` for updates, list deltas, and ask before syncing).
+- **Minimal-code rule**: `.agents/rules/ponytail.md` (Ponytail discipline: write the smallest complete change, reuse existing code, never cut validation/security/accessibility; clarify first on vague prompts).
+- **Registered skills**: `.agents/skills.json` (points to `understand-anything-plugin`, `mattpocock-skills`, `ponytail`, `ui-ux-pro-max`, `graphify-skills`, and `superpowers`, plus `.agents/skills/refactor-tree`).
 
 ---
 
 ## 1. ⚡ Tech Stack Thực Tế Của Dự Án (Actual Tech Stack)
 
-> [!CAUTION]
-> **TUYỆT ĐỐI KHÔNG TỰ Ý SINH MÃ REACT NATIVE / EXPO CŨ!**
-> Dự án đã chuyển đổi hoàn toàn cấu trúc Frontend sang Web Application hiện đại tại thư mục `frontend/`. Không được tham chiếu hay sinh mã cho thư mục `FE/` (đã bị xóa).
+> [!IMPORTANT]
+> **🐍 BẢN CHẤT DỰ ÁN: STANDALONE PYTHON FASTAPI CORE BACKEND (`src/lecturelens/`)**
+> - **ADR 0005** hợp nhất dự án thành Pure Python Core Backend, loại bỏ hoàn toàn FE cũ (`mobile/`, `legacy/`) và Spring Boot Gateway.
+> - **Privacy-First (ADR 0001)**: 100% On-Premise AI (FFmpeg + PhoWhisper + BGE-M3 + BGE-Reranker-v2-m3 + Gemma 4), không gửi dữ liệu ra đám mây bên thứ ba.
 
-### Frontend Web (`frontend/`)
-- **Runtime & Bundler**: Node.js 20+, [Vite 8](https://vitejs.dev/)
-- **Framework**: [React 19](https://react.dev/) + [TypeScript 5.8+](https://www.typescriptlang.org/) (Strict Mode)
-- **Design System**: **Kitsune Soft** ("kawaii-calm" Japanese soft-minimalism), chi tiết tại [`docs/design-system.md`](./docs/design-system.md)
-- **Linh Vật**: **Cáo Kitsune Pixel Art (Kitsune Fox Companion)**
-- **Kiểu Chữ**: **Plus Jakarta Sans** (Toàn bộ các cấp bậc hiển thị)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (`@tailwindcss/vite`) + [Framer Motion](https://www.framer.com/motion/)
-- **3D Graphics & Canvas**: [Three.js](https://threejs.org/) + [@react-three/fiber](https://r3f.docs.pmnd.rs/) + [@react-three/drei](https://github.com/pmndrs/drei)
-- **Linter**: [oxlint](https://oxc.rs/) (Siêu tốc độ, thay thế ESLint truyền thống)
-
-### Backend & AI Engine (`backend/`)
-- **API Gateway Service (Ingress)**: Java 21, Spring Boot 3.3 (Cổng công khai `8080`, xác thực JWT, RBAC, Audio Upload)
-- **AI & RAG Service (Internal Engine)**: Python 3.10+, FastAPI 0.111 (Cổng nội bộ `8000`, bảo vệ bằng `X-Internal-Secret`)
-- **Vector Database**: PostgreSQL 16 + `pgvector` 0.7+ (Chỉ mục HNSW, cosine distance, schema phân vùng `app` và `rag`)
-- **Local AI Models (On-Premise Weights)**:
-  - ASR Tiếng Việt: `phowhisper-base` (tự động gán timestamp `[MM:SS]`)
-  - Dense Embedding: `bge-m3` (1024 chiều)
-  - Cross-Encoder Reranker: `bge-reranker-v2-m3`
-  - Contextual LLM: `gemma-4-e4b` chạy trên máy chủ Ollama cục bộ
+- **Package & Tooling**: `pyproject.toml` (PEP 621, `lecturelens-core`, Python `>=3.11`, `pytest`, `ruff`).
+- **Public REST API (`src/lecturelens/api/`)**: FastAPI `/api/v1/*` (`health`, `lectures`, `jobs`, `rag`), CORS middleware, Swagger `/docs`, optional `X-API-Key` (`API_KEY=""` tắt ở local dev).
+- **Persistence (`src/lecturelens/stores/` & `db/`)**:
+  - PostgreSQL 16 + `pgvector` 0.7+ với hai schema: `core` (`lectures`, `ingest_jobs`) và `rag` (`lecture_chunks`, `query_telemetry`).
+  - Mọi store (`AudioStore`, `LectureStore`, `JobStore`, `ChunkStore`, `TelemetryStore`) đều có `InMemory` fallback cho test và `Postgres` / `Composite` adapter cho runtime.
+  - **Startup Crash Recovery**: `main.py` lifespan gọi `job_store.mark_interrupted_jobs_failed()`.
+- **Core AI Engines (`src/lecturelens/core/`)**:
+  - `preprocessing.py` (FFmpeg 16kHz mono), `vad_chunker.py`, `asr.py` (`PhoWhisperEngine` — kiểm tra file tồn tại trước `_ensure_loaded()`), `text_chunker.py` (`[I5]` `RecursiveTokenChunker` 512/64), `embedder.py` (`[I6]` `BgeM3Embedder` dense `halfvec(1024)` + `lexical_weights`), `reranker.py` (`BgeRerankerV2M3`), `llm_client.py` (`OllamaGemmaClient` / `TransformersGemmaClient`), `prompt_builder.py`.
+- **Pipelines (`src/lecturelens/pipelines/`)**:
+  - `ingest_pipeline.py` (Stage 1 ASR + Stage 2 Chunking/Embedding, `GLOBAL_GPU_SEMAPHORE = asyncio.Semaphore(1)`, `LOW_VRAM_MODE` sequential unloading, `run_stage2()` reprocess).
+  - `rag_pipeline.py` (2-Pass Pre-RAG `[Q1]`–`[Q6+]`).
+- **Thin Test UI (`TEST/`)**: `TEST/server.py` (<60 dòng, cổng `8088`, không import `lecturelens`) phục vụ `TEST/templates/index.html` gọi trực tiếp `/api/v1/*`.
+- **Docker**: `Dockerfile`, `docker-compose.yml` (portable default `DEVICE=auto`), `docker-compose.gpu.yml` (NVIDIA GPU + 4 GB VRAM overlay).
 
 ---
 
-## 2. 🌸 Quy Chuẩn Thiết Kế Bắt Buộc (UI/UX Design Invariants)
+## 2. 🛡️ Ràng Buộc Kỹ Thuật Bắt Buộc (Non-Negotiable Invariants)
 
-Mọi mã nguồn giao diện được sinh ra trong thư mục `frontend/` bắt buộc phải tuân thủ nghiêm ngặt hệ thống thiết kế **Kitsune Soft**:
-
-1. **Bảng màu bất biến (Color Invariants):**
-   - **Canvas Nền**: Luôn là Giấy Washi ấm `#FFF7FD` (`washi-cream`), tuyệt đối không dùng nền trắng tinh `#FFFFFF` làm nền chính của trang.
-   - **Màu Nhận Diện (Primary)**: San hô Kitsune `#F47F72` (`kitsune-coral`) cho nút CTA, viền focus, trạng thái kích hoạt.
-   - **Màu Mực (Text Ink)**: Mực mận chín `#261333` (`plum-ink`) đạt chuẩn tương phản cao cấp WCAG AAA, tuyệt đối không dùng màu đen `#000000` thô ráp.
-   - **Màu Bổ Trợ**: Sakura Pink `#F5C3C9`, Mist Sky `#A9D4E8`, Mochi Yellow `#FFE27A`, Matcha Mint `#BEE1D0`.
-2. **Hình dạng & Bo góc (Shapes & Radii):**
-   - **Điều khiển tương tác**: Nút bấm, trường nhập liệu, chip lọc, badge phân loại luôn dùng hình viên thuốc tuyệt đối (**Pill Shape** - `9999px` / `rounded-full`).
-   - **Thẻ nội dung Bento**: Bo góc Squircle bầu bĩnh từ **`24px` đến `32px`** (`rounded-2xl` đến `rounded-3xl`).
-3. **Bề mặt kính mờ (Miruku Glass):**
-   - Thẻ card sử dụng nền kính sữa trong suốt `rgba(255, 255, 255, 0.76)` kết hợp `backdrop-blur: 16px` và bóng đổ mận chín ấm `rgba(38, 19, 51, 0.06)`.
-4. **Động lực học Mochi (Mochi Tactile Press):**
-   - Các phần tử tương tác (button, card) khi nhấn (`active` state) phải thu nhỏ nhẹ `scale(0.97)` với thời gian chuyển động `0.15s`.
-5. **Đối chiếu màn hình mẫu:**
-   - Luôn đối chiếu với **28 tệp màn hình mẫu** tại `frontend/src/assets/LectureLens App Design System - SVG/` và `frontend/src/assets/LectureLens App Design System - PNG/` trước khi xây dựng bất kỳ màn hình hoặc component mới nào.
-
----
-
-## 3. 🛡️ Quy Tắc Kỹ Thuật & An Ninh (Invariants & Security)
-
-1. **Privacy-First & Zero Cloud Leakage (ADR 0001):**
-   - Tuyệt đối không tích hợp các API đám mây bên thứ ba (OpenAI, Anthropic, Google Cloud Speech, AWS Transcribe, Pinecone,...) cho các tác vụ xử lý bài giảng.
-   - Toàn bộ pipeline ASR, Embeddings, Reranking và LLM phải chạy 100% cục bộ trên hạ tầng on-premise.
-2. **Tuân Thủ Ngôn Ngữ Miền (Ubiquitous Language):**
-   - Luôn đọc và đối chiếu thuật ngữ với [GLOSSARY.md](./GLOSSARY.md).
-   - Dùng đúng `LectureLens` (không dùng `SmartLecture`, `LectureApp`), dùng đúng `Kitsune Soft`, `Kitsune Fox Companion`, `Capsule Audio Player`, `Cornell Notes`, `2-Stage Neural RAG`.
-3. **Bảo Tồn Ranh Giới (Seams):**
-   - Client (`frontend/`) không bao giờ truy vấn trực tiếp cơ sở dữ liệu hoặc AI model weights. Mọi luồng đi qua Gateway hoặc Backend API.
-
----
-
-## 4. 🛠️ Quy Trình Kỹ Thuật (Engineering Skills Integration)
-
-Dự án tích hợp sâu hai hệ thống kỹ năng tại `.agents/skills/`:
-
-### A. Matt Pocock Engineering Skills (`.agents/skills/`)
-- **`codebase-design`**: Luôn thiết kế module sâu (**Deep Modules**). Giữ Interface nhỏ gọn, súc tích; ẩn giấu toàn bộ tính toán phức tạp vào Implementation. Xác định rõ ràng vị trí của Seam (ranh giới thay đổi) và Adapter.
-- **`domain-modeling`**: Mọi khái niệm mới trong code phải được phản ánh trong `GLOSSARY.md` và tuân thủ các ADR trong `docs/adr/`.
-- **`tdd`**: Viết kiểm thử trước khi hiện thực hóa logic (Red-Green-Refactor). Kiểm thử thông qua Interface, không kiểm thử xuyên qua chi tiết nội bộ (Test through the seam).
-- **`code-review`**: Đánh giá thay đổi theo hai trục: Tiêu chuẩn mã nguồn (Standards) và Đặc tả yêu cầu (Spec).
-
-### B. Understand Anything Skills (`.agents/skills/`)
-- **`/understand`**: Quét codebase để cập nhật Knowledge Graph tương tác (`.ua/manifest.json`).
-- **`/understand-dashboard`**: Mở dashboard trực quan hóa phụ thuộc và kiến trúc lớp.
-- **`/understand-explain <path>`**: Phân tích sâu ngữ cảnh và luồng chạy của bất kỳ tệp hay hàm nào.
-- **`/understand-diff`**: Dự báo rủi ro và phạm vi ảnh hưởng trước khi commit.
-
----
-
-## 5. 🚀 Lệnh Thao Tác Chuẩn Của Repository
-
-Thực thi trực tiếp từ thư mục gốc thông qua npm scripts:
-
-```bash
-# Frontend Development Server (Port 5173)
-npm run dev
-
-# Kiểm tra kiểu dữ liệu TypeScript & Build kiểm tra
-npm run build
-npm run typecheck
-
-# Kiểm tra chuẩn linter mã nguồn siêu tốc
-npm run lint
-
-# Xem trước bản build Production
-npm run preview
-
-# Quét phân tích cấu trúc mã nguồn (Understand Anything)
-npm run understand:scan
-
-# Khởi chạy dashboard phân tích kiến trúc
-npm run understand:dashboard
-```
-
-Đối với Backend:
-```bash
-# Kiểm tra cấu hình và kết nối cơ sở dữ liệu RAG
-python backend/db/verify_rag_db.py
-
-# Tải bổ sung trọng số mô hình nếu thiếu
-python backend/download_models.py
-```
+1. **Zero Cloud AI Leakage (ADR 0001)**: Tuyệt đối không tích hợp OpenAI, Anthropic, Google Cloud STT hay bất kỳ dịch vụ cloud bên thứ ba nào.
+2. **Portable by Default**: `DEVICE=auto` phải kiểm tra `torch.cuda.is_available()` thực tế; không hardcode đường dẫn máy cá nhân hoặc secret trong code/Dockerfile.
+3. **Verification Gate**: Trước khi báo cáo hoàn thành bất kỳ thay đổi code nào, chạy `.venv\Scripts\pytest.exe -q` và đảm bảo `0 failed`.
+4. **Git Safety**: Tuyệt đối không tự chạy `git add`, `git commit`, hoặc `git push` khi chưa có sự đồng ý rõ ràng từ người dùng.
