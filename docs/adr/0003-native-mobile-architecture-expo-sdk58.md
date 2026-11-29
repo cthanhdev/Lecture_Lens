@@ -1,7 +1,7 @@
 # ADR 0003: Native Mobile Client on Expo SDK 58 (Web Client Archived)
 
 ## Status
-Accepted
+Superseded by [ADR 0005 — Standalone Python Core Backend](./0005-standalone-python-core-backend.md)
 
 ## Context
 LectureLens is used where lectures happen: students record in a lecture hall, review on the move, and listen to long recordings with the screen off. The first client was a web study portal (React 19, Vite 8, Tailwind CSS v4, Three.js mascot). That client could not reliably record audio in the background, play audio with the screen locked, give haptic feedback, or respect device safe areas. Its WebGL 3D mascot was also too heavy for mid-range phones.
