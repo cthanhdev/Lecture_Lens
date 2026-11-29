@@ -1,0 +1,27 @@
+# =========================================================================
+# LectureLens Core Backend - NVIDIA GPU Overlay (Tuned for 4 GB VRAM / RTX 3050)
+# Launch: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+# =========================================================================
+
+services:
+  api:
+    environment:
+      DEVICE: ${DEVICE:-cuda}
+      LOW_VRAM_MODE: ${LOW_VRAM_MODE:-true}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-4}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-4}
+      TORCH_NUM_THREADS: ${TORCH_NUM_THREADS:-4}
+    deploy:
+      resources:
+        limits:
+          cpus: "6.0"
+          memory: 6G
+        reservations:
+          cpus: "1.0"
+          memory: 2G
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

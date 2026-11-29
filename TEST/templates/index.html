@@ -79,9 +79,19 @@
         </div>
       </div>
 
-      <button onclick="loadDiagnostics()" class="self-start md:self-auto px-3.5 py-1.5 rounded-full bg-white/85 hover:bg-white border border-sakura-pink/60 text-xs font-semibold text-plum-ink mochi-press shadow-xs">
-        🔄 Quét lại hệ thống
-      </button>
+      <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+        <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-sakura-pink/60 text-xs">
+          <span class="font-semibold text-plum-muted">API:</span>
+          <input id="apiBaseInput" type="text" value="http://127.0.0.1:8000" class="w-40 bg-transparent font-mono text-xs text-plum-ink focus:outline-none" onchange="saveApiConfig()">
+        </label>
+        <label class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-sakura-pink/60 text-xs">
+          <span class="font-semibold text-plum-muted">Key:</span>
+          <input id="apiKeyInput" type="password" placeholder="Optional X-API-Key" class="w-32 bg-transparent font-mono text-xs text-plum-ink focus:outline-none" onchange="saveApiConfig()">
+        </label>
+        <button onclick="loadDiagnostics()" class="px-3.5 py-1.5 rounded-full bg-white/85 hover:bg-white border border-sakura-pink/60 text-xs font-semibold text-plum-ink mochi-press shadow-xs">
+          🔄 Quét lại hệ thống
+        </button>
+      </div>
     </div>
 
     <!-- 7 Diagnostics Pills -->
@@ -676,13 +686,56 @@
         .replace(/'/g, '&#39;');
     }
 
+    function getApiBase() {
+      const el = document.getElementById('apiBaseInput');
+      return ((el ? el.value : '') || 'http://127.0.0.1:8000').trim().replace(/\/+$/, '');
+    }
+
+    function getApiKey() {
+      const el = document.getElementById('apiKeyInput');
+      return (el ? el.value : '').trim();
+    }
+
+    function saveApiConfig() {
+      try {
+        localStorage.setItem('lecturelens_api_base', getApiBase());
+        localStorage.setItem('lecturelens_api_key', getApiKey());
+      } catch (_) {}
+    }
+
+    function restoreApiConfig() {
+      try {
+        const savedBase = localStorage.getItem('lecturelens_api_base');
+        const savedKey = localStorage.getItem('lecturelens_api_key');
+        if (savedBase && document.getElementById('apiBaseInput')) {
+          document.getElementById('apiBaseInput').value = savedBase;
+        }
+        if (savedKey && document.getElementById('apiKeyInput')) {
+          document.getElementById('apiKeyInput').value = savedKey;
+        }
+      } catch (_) {}
+    }
+
+    function apiHeaders(extra = {}) {
+      const headers = { ...extra };
+      const key = getApiKey();
+      if (key) headers['X-API-Key'] = key;
+      return headers;
+    }
+
+    function apiFetch(path, options = {}) {
+      const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
+      const headers = apiHeaders(options.headers || {});
+      return fetch(url, { ...options, headers });
+    }
+
     function resetPrompt() {
       promptInput.value = defaultPromptText;
     }
 
     async function loadDiagnostics() {
       try {
-        const res = await fetch('/api/system-diagnostics');
+        const res = await apiFetch('/api/v1/health');
         if (!res.ok) return;
         const diag = await res.json();
 
@@ -694,33 +747,32 @@
         const gemmaEl = document.getElementById('gemmaStatus');
         const dbEl = document.getElementById('dbStatus');
 
-        if (diag.ffmpeg && diag.ffmpeg.available) {
-          ffmpegEl.textContent = diag.ffmpeg.is_bundled ? "✅ Tự Động (imageio)" : "✅ System PATH";
+        const ffmpegAvail = diag.ffmpeg ? diag.ffmpeg.available : Boolean(diag.ffmpeg_available);
+        if (ffmpegAvail) {
+          ffmpegEl.textContent = diag.ffmpeg?.is_bundled ? "✅ Tự Động (imageio)" : "✅ System PATH";
           ffmpegEl.className = "font-bold text-emerald-600";
         } else {
           ffmpegEl.textContent = "❌ Thiếu Binary";
           ffmpegEl.className = "font-bold text-rose-500";
         }
 
-        if (diag.ai_runtime && diag.ai_runtime.torch_installed) {
-          const lowVram = diag.ai_runtime.low_vram_mode ? " • LOW_VRAM" : "";
-          if (diag.ai_runtime.cuda_available) {
-            deviceEl.textContent = `✅ GPU (${diag.ai_runtime.device_name} - ${diag.ai_runtime.vram_mb}MB${lowVram})`;
-            deviceEl.className = "font-bold text-emerald-600";
-          } else {
-            deviceEl.textContent = `✅ CPU (${diag.ai_runtime.device_name}${lowVram})`;
-            deviceEl.className = "font-bold text-sky-700";
-          }
+        const cudaAvail = diag.ai_runtime ? diag.ai_runtime.cuda_available : Boolean(diag.cuda_available);
+        const resolvedDev = diag.ai_runtime?.device || diag.resolved_device || (cudaAvail ? 'cuda' : 'cpu');
+        const vramMb = diag.ai_runtime?.vram_mb ?? diag.vram?.total_mb ?? 0;
+        if (cudaAvail) {
+          deviceEl.textContent = `✅ GPU (${diag.ai_runtime?.device_name || resolvedDev} - ${vramMb}MB)`;
+          deviceEl.className = "font-bold text-emerald-600";
         } else {
-          deviceEl.textContent = "⚠️ Chưa cài Torch";
-          deviceEl.className = "font-bold text-amber-600";
+          deviceEl.textContent = `✅ CPU (${diag.ai_runtime?.device_name || resolvedDev})`;
+          deviceEl.className = "font-bold text-sky-700";
         }
 
-        if (diag.models && diag.models.medium_exists) {
+        const models = diag.models || {};
+        if (models.medium_exists || models.phowhisper_medium) {
           modelEl.textContent = "✅ Medium + Base";
           modelEl.className = "font-bold text-emerald-600";
           modelSelect.value = "medium";
-        } else if (diag.models && diag.models.base_exists) {
+        } else if (models.base_exists || models.phowhisper_base) {
           modelEl.textContent = "⚠️ PhoWhisper-Base";
           modelEl.className = "font-bold text-amber-600";
           modelSelect.value = "base";
@@ -729,16 +781,15 @@
           modelEl.className = "font-bold text-rose-500";
         }
 
-        if (diag.models && diag.models.bge_m3_exists) {
-          const sparseOk = diag.models.bge_m3_sparse_linear_exists ? " + sparse_linear.pt" : " (thiếu sparse)";
-          bgeEl.textContent = `✅ BGE-M3${sparseOk}`;
+        if (models.bge_m3_exists || models.bge_m3) {
+          bgeEl.textContent = "✅ BGE-M3";
           bgeEl.className = "font-bold text-emerald-600";
         } else {
           bgeEl.textContent = "❌ Thiếu bge-m3";
           bgeEl.className = "font-bold text-rose-500";
         }
 
-        if (diag.models && diag.models.reranker_exists) {
+        if (models.reranker_exists || models.bge_reranker) {
           rerankerEl.textContent = "✅ bge-reranker-v2-m3";
           rerankerEl.className = "font-bold text-emerald-600";
         } else {
@@ -746,22 +797,17 @@
           rerankerEl.className = "font-bold text-rose-500";
         }
 
-        if (diag.models && diag.models.ollama_available && diag.models.gemma4_exists) {
-          gemmaEl.textContent = "✅ Ollama + Local";
+        if (models.ollama_available || models.gemma4_exists || models.gemma4) {
+          gemmaEl.textContent = `✅ ${diag.llm_engine_mode || 'Gemma 4 Ready'}`;
           gemmaEl.className = "font-bold text-emerald-600";
-        } else if (diag.models && diag.models.ollama_available) {
-          gemmaEl.textContent = `✅ Ollama (${diag.models.ollama_model})`;
-          gemmaEl.className = "font-bold text-emerald-600";
-        } else if (diag.models && diag.models.gemma4_exists) {
-          gemmaEl.textContent = "✅ Local Transformers (Chưa bật Ollama)";
-          gemmaEl.className = "font-bold text-sky-700";
         } else {
           gemmaEl.textContent = "❌ Thiếu Gemma 4";
           gemmaEl.className = "font-bold text-rose-500";
         }
 
-        if (diag.database && diag.database.postgres_pgvector_connected) {
-          dbEl.textContent = `✅ Postgres pgvector (${diag.database.host}:${diag.database.port})`;
+        const pgOk = diag.database ? diag.database.postgres_pgvector_connected : Boolean(diag.pgvector_connected);
+        if (pgOk) {
+          dbEl.textContent = "✅ Postgres pgvector";
           dbEl.className = "font-bold text-emerald-600";
         } else {
           dbEl.textContent = "🟡 InMemory Fallback (DB Offline)";
@@ -776,6 +822,7 @@
       }
     }
     window.addEventListener('DOMContentLoaded', () => {
+      restoreApiConfig();
       loadDiagnostics();
       loadRagPresets();
     });
@@ -823,7 +870,7 @@
     sampleAudioBtn.addEventListener('click', async () => {
       try {
         sampleAudioBtn.textContent = "⏳ Đang nạp file mẫu...";
-        const resp = await fetch('/api/sample-audio');
+        const resp = await fetch('/sample-audio');
         if (!resp.ok) throw new Error("Không thể tải file mẫu");
         const blob = await resp.blob();
         const file = new File([blob], "sample_lecture_vi.wav", { type: "audio/wav" });
@@ -836,6 +883,10 @@
     });
 
     async function runFastStage2(mode) {
+      if (!currentLectureId) {
+        alert("Hãy upload và xử lý 1 lecture trước để chạy lại Stage 2 (/api/v1/lectures/{id}/reprocess?stage=stage2)!");
+        return;
+      }
       const realBtn = document.getElementById('fastStage2RealBtn');
       const mockBtn = document.getElementById('fastStage2MockBtn');
       realBtn.disabled = true;
@@ -849,34 +900,21 @@
       markStepDone('step-normalize');
       markStepDone('step-asr');
       markStepActive('step-chunking');
-      updateProgress(80, mode === 'real' ? "Đang chạy [I5] RecursiveTokenChunker + [I6] BgeM3Embedder thật..." : "Đang chạy Stage 2 Mock...", "CHUNKING");
+      updateProgress(80, "Đang reprocess Stage 2 ([I5] Chunking + [I6] BGE-M3)...", "CHUNKING");
 
       try {
-        const res = await fetch(`/api/test-stage2-sample?mode=${mode}`, { method: 'POST' });
+        const res = await apiFetch(`/api/v1/lectures/${currentLectureId}/reprocess?stage=stage2`, { method: 'POST' });
         if (!res.ok) {
           const errText = await res.text();
           throw new Error(errText || `HTTP ${res.status}`);
         }
         const data = await res.json();
-        currentJobId = data.jobId;
-        currentLectureId = data.lectureId;
-        hasAudioSource = false;
-
-        markStepDone('step-chunking');
-        markStepDone('step-embedding');
-        markStepDone('step-db');
-        updateProgress(100, data.message || `Hoàn tất Stage 2 (${data.total_chunks} chunks trong ${data.processing_seconds}s)`, "READY");
-
-        document.getElementById('searchModeSelect').value = mode;
-        const ragEmb = document.getElementById('ragEmbedderMode');
-        const ragRrk = document.getElementById('ragRerankerMode');
-        if (ragEmb) ragEmb.value = mode === 'mock' ? 'mock' : 'real';
-        if (ragRrk) ragRrk.value = mode === 'mock' ? 'mock' : 'real';
-        await fetchFinalResults(currentJobId, false);
-        switchTab('tab-chunks', document.getElementById('tabBtn-tab-chunks'));
-        loadDiagnostics();
+        currentJobId = data.job_id || data.jobId;
+        currentLectureId = data.lecture_id || data.lectureId || currentLectureId;
+        hasAudioSource = true;
+        startPolling(currentJobId);
       } catch (err) {
-        showError("Lỗi Test Nhanh Stage 2: " + err.message);
+        showError("Lỗi Reprocess Stage 2: " + err.message);
         updateProgress(0, "Stage 2 gặp lỗi.", "FAILED");
       } finally {
         realBtn.disabled = false;
@@ -892,31 +930,24 @@
       resultSection.classList.add('hidden');
       errorCard.classList.add('hidden');
       resetSteps();
-      updateProgress(5, "Đang tải tệp lên server...", "QUEUED");
+      updateProgress(5, "Đang tải tệp lên Core BE (/api/v1/lectures)...", "QUEUED");
 
       try {
         const formData = new FormData();
         formData.append("file", selectedFile);
+        formData.append("title", selectedFile.name);
+        formData.append("language", "vi");
 
-        const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
-        if (!uploadRes.ok) throw new Error("Upload thất bại");
+        const uploadRes = await apiFetch('/api/v1/lectures', { method: 'POST', body: formData });
+        if (!uploadRes.ok) throw new Error(await uploadRes.text() || "Upload thất bại");
         const uploadData = await uploadRes.json();
 
-        currentJobId = uploadData.jobId;
-        currentLectureId = uploadData.lectureId;
+        currentJobId = uploadData.job_id || uploadData.jobId;
+        currentLectureId = uploadData.lecture_id || uploadData.lectureId;
         hasAudioSource = true;
         markStepDone('step-staged');
 
-        updateProgress(15, "Khử nhiễu & chuẩn hóa âm thanh...", "PROCESSING_STT");
-        const selectedModel = modelSelect.value;
-        const enableDsp = dspToggle.checked;
-        const enableVad = vadToggle.checked;
-        const promptText = encodeURIComponent(promptInput.value);
-
-        const procUrl = `/api/process/${currentJobId}?mode=${currentMode}&model=${selectedModel}&dsp=${enableDsp}&vad=${enableVad}&prompt=${promptText}`;
-        const procRes = await fetch(procUrl, { method: 'POST' });
-        if (!procRes.ok) throw new Error("Kích hoạt pipeline thất bại");
-
+        updateProgress(10, "Đã đưa vào hàng đợi xử lý...", uploadData.status || "QUEUED");
         document.getElementById('searchModeSelect').value = currentMode;
         startPolling(currentJobId);
       } catch (err) {
@@ -929,28 +960,29 @@
       if (pollInterval) clearInterval(pollInterval);
       pollInterval = setInterval(async () => {
         try {
-          const res = await fetch(`/api/status/${jobId}`);
+          const res = await apiFetch(`/api/v1/jobs/${jobId}`);
           if (!res.ok) return;
           const data = await res.json();
+          const pct = data.progress_percentage ?? data.progress ?? 0;
 
-          updateProgress(data.progress, data.message || data.status, data.status);
+          updateProgress(pct, data.message || data.status, data.status);
 
-          if (data.progress >= 15) markStepDone('step-normalize');
-          if (data.progress >= 25 && data.progress < 75 && data.status === 'PROCESSING_STT') markStepActive('step-asr');
-          if (data.progress >= 75 || ['STT_COMPLETED', 'CHUNKING', 'EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-asr');
+          if (pct >= 15) markStepDone('step-normalize');
+          if (pct >= 25 && pct < 75 && data.status === 'PROCESSING_STT') markStepActive('step-asr');
+          if (pct >= 75 || ['STT_COMPLETED', 'CHUNKING', 'EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-asr');
           if (data.status === 'CHUNKING') markStepActive('step-chunking');
-          if (data.progress >= 88 || ['EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-chunking');
+          if (pct >= 88 || ['EMBEDDING', 'READY'].includes(data.status)) markStepDone('step-chunking');
           if (data.status === 'EMBEDDING') markStepActive('step-embedding');
-          if (data.progress >= 96 || data.status === 'READY') markStepDone('step-embedding');
+          if (pct >= 96 || data.status === 'READY') markStepDone('step-embedding');
 
-          if (data.progress >= 100 || data.status === 'READY') {
+          if (pct >= 100 || data.status === 'READY') {
             markStepDone('step-db');
             clearInterval(pollInterval);
             await fetchFinalResults(jobId, true);
             loadDiagnostics();
           } else if (data.status === 'FAILED') {
             clearInterval(pollInterval);
-            showError(data.errorMessage || "Pipeline xử lý gặp sự cố.");
+            showError(data.error_message || data.errorMessage || "Pipeline xử lý gặp sự cố.");
             startProcessBtn.disabled = false;
           }
         } catch (e) {
@@ -973,17 +1005,32 @@
 
     async function fetchFinalResults(jobId, withAudio) {
       try {
-        const res = await fetch(`/api/result/${jobId}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const result = await res.json();
-        currentLectureId = result.manifest.lecture_id;
+        const [trRes, chRes] = await Promise.all([
+          apiFetch(`/api/v1/lectures/${currentLectureId}/transcript`),
+          apiFetch(`/api/v1/lectures/${currentLectureId}/chunks`),
+        ]);
+        if (!trRes.ok) throw new Error(`Transcript HTTP ${trRes.status}`);
+        if (!chRes.ok) throw new Error(`Chunks HTTP ${chRes.status}`);
+        const transcript = await trRes.json();
+        const chunksPayload = await chRes.json();
+        const result = {
+          manifest: { lecture_id: currentLectureId },
+          transcript,
+          chunks: chunksPayload,
+          db_backend: 'Core BE',
+          db_chunks_count: (chunksPayload.chunks || []).length,
+        };
         fullChunksPayload = result.chunks;
 
         // Setup audio player
         if (withAudio) {
-          audioPlayer.src = `/api/audio/${jobId}`;
-          audioPlayer.classList.remove('hidden');
-          audioPlayerNote.classList.add('hidden');
+          const audioRes = await apiFetch(`/api/v1/lectures/${currentLectureId}/audio`);
+          if (audioRes.ok) {
+            const audioBlob = await audioRes.blob();
+            audioPlayer.src = URL.createObjectURL(audioBlob);
+            audioPlayer.classList.remove('hidden');
+            audioPlayerNote.classList.add('hidden');
+          }
         } else {
           audioPlayer.removeAttribute('src');
           audioPlayer.classList.add('hidden');
@@ -1172,7 +1219,7 @@
       btn.textContent = "⏳ Đang truy vấn...";
 
       try {
-        const res = await fetch('/api/search', {
+        const res = await apiFetch('/api/v1/search/hybrid', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1321,7 +1368,7 @@
 
     async function loadRagPresets() {
       try {
-        const res = await fetch('/api/rag/presets');
+        const res = await apiFetch('/api/v1/rag/presets');
         if (!res.ok) return;
         ragPresetsCache = await res.json();
         const prepEl = document.getElementById('ragQueryPrepPromptInput');
@@ -1442,7 +1489,7 @@
           llmEngine: document.getElementById('ragLlmEngine').value
         };
 
-        const res = await fetch('/api/rag/query', {
+        const res = await apiFetch('/api/v1/rag/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -1531,8 +1578,8 @@
 
     async function refreshRagTelemetry() {
       try {
-        const url = currentLectureId ? `/api/rag/telemetry?lecture_id=${currentLectureId}` : '/api/rag/telemetry';
-        const res = await fetch(url);
+        const url = currentLectureId ? `/api/v1/rag/telemetry?lecture_id=${currentLectureId}` : '/api/v1/rag/telemetry';
+        const res = await apiFetch(url);
         if (!res.ok) return;
         const data = await res.json();
 
