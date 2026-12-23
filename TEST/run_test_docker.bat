@@ -1,31 +1,34 @@
 @echo off
 chcp 65001 > nul
 echo =========================================================================
-echo 🐳 LectureLens Stage 1 + Stage 2 Model Runner - Docker Compose Launcher
+echo LectureLens Core Backend + TEST Studio - Docker Compose Launcher
 echo =========================================================================
 
-cd /d "%~dp0"
+cd /d "%~dp0\.."
 
-echo [1/2] Đang khởi chạy Docker Compose (PostgreSQL 16 pgvector + PhoWhisper/BGE-M3 Studio)...
-docker compose -f docker-compose.test.yml up --build -d
+echo [1/2] Starting Docker Compose (db + api + web)...
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build -d
 
 if %errorlevel% neq 0 (
     echo.
-    echo ❌ Không thể khởi chạy Docker Compose.
-    echo 💡 Hãy chắc chắn bạn đã mở Docker Desktop trên máy tính!
-    echo 👉 Bạn có thể chạy thử nghiệm qua Python cục bộ bằng: TEST\run_test_local.bat
+    echo [WARN] GPU overlay failed or unavailable; retrying portable CPU/auto stack...
+    docker compose up --build -d
+)
+
+if %errorlevel% neq 0 (
     echo.
+    echo [ERROR] Could not start Docker Compose. Make sure Docker Desktop is running.
     pause
     exit /b %errorlevel%
 )
 
-echo [2/2] Đang mở trình duyệt tới http://localhost:8090...
-start "" "http://localhost:8090"
+echo [2/2] Opening browser at http://127.0.0.1:8088 ...
+start "" "http://127.0.0.1:8088"
 
 echo.
-echo ✅ Hệ thống đã chạy thành công trong Docker!
-echo 🌐 Giao diện TEST Studio: http://localhost:8090
-echo 🐘 PostgreSQL + pgvector: localhost:5432 (db=lecturelens_db, user=ll_admin)
-echo 🛑 Để dừng container: docker compose -f TEST\docker-compose.test.yml down
+echo [OK] LectureLens is running in Docker!
+echo - Web Demo UI: http://127.0.0.1:8088
+echo - Core API / Swagger: http://127.0.0.1:8000/docs
+echo - Stop stack: docker compose down
 echo.
 pause
