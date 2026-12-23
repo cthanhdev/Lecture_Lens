@@ -28,8 +28,8 @@ if (Test-Path $VenvPython) {
     Write-Host "⚠️ Không tìm thấy .venv, thử dùng python toàn cục..." -ForegroundColor Yellow
 }
 
-Write-Host "🌐 Đang mở trình duyệt tới http://localhost:8090..." -ForegroundColor Cyan
-Start-Process "http://localhost:8090"
+Write-Host "🌐 Đang mở trình duyệt tới http://127.0.0.1:8088..." -ForegroundColor Cyan
+Start-Process "http://127.0.0.1:8088"
 
-Write-Host "🚀 Đang khởi chạy LectureLens TEST Studio (Stage 1 ASR + Stage 2 Chunking/BGE-M3) trên cổng 8090..." -ForegroundColor Magenta
+Write-Host "🚀 Đang khởi chạy LectureLens TEST Studio (Stage 1 ASR + Stage 2 Chunking/BGE-M3) trên cổng 8088..." -ForegroundColor Magenta
 & $PythonCmd TEST/server.py
